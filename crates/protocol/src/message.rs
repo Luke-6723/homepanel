@@ -73,6 +73,10 @@ pub enum AgentError {
         message: String,
         restore_error: Option<String>,
     },
+    /// The change was made, but the audit log could not be written.
+    NotRecorded {
+        path: String,
+    },
     Internal,
 }
 

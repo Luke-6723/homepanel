@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use std::{os::unix::fs::PermissionsExt, path::PathBuf, sync::Arc};
 
 use homepanel_agent::{accounts::LinuxAccounts, database::Database, service::Service, socket};

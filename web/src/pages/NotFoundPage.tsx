@@ -8,7 +8,7 @@ export function NotFoundPage(): ReactNode {
     <>
       <PageTitle area="Not found">There is no page at this address</PageTitle>
       <p>
-        <Link to="/activity">Go to Activity</Link>
+        <Link to="/activity" className="standalone-link">Go to Activity</Link>
       </p>
     </>
   );

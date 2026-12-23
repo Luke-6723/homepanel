@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use std::{
     net::{IpAddr, SocketAddr},
     path::Path,
@@ -223,6 +225,17 @@ async fn the_api_needs_a_session() {
         assert_eq!(answer.body["code"], "session_required");
         assert!(cookie_of(&answer).contains("Max-Age=0"));
     }
+}
+
+#[tokio::test]
+async fn a_request_without_the_cookie_does_not_sign_the_browser_out() {
+    let panel = Panel::start();
+    let request = Request::get("/api/session").body(Body::empty()).unwrap();
+
+    let answer = panel.send(request).await;
+
+    assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+    assert!(!answer.headers.contains_key(header::SET_COOKIE));
 }
 
 #[tokio::test]

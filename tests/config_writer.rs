@@ -1,5 +1,7 @@
+#![allow(clippy::unwrap_used)]
+
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     fs::{self, Permissions},
     os::unix::fs::{MetadataExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
@@ -72,12 +74,15 @@ impl Fixture {
     }
 }
 
-/// A service whose steps can be told to fail. It remembers the file it last loaded.
+/// A service that refuses the new contents at one step, and accepts the original
+/// again unless it `stays_broken`. An `outside_edit` replaces the file at that step.
 struct FakeService {
     config: PathBuf,
     failing_step: Option<ChangeStep>,
+    stays_broken: bool,
+    outside_edit: Option<(ChangeStep, &'static str)>,
+    candidate: RefCell<String>,
     loaded: RefCell<Option<String>>,
-    applied: Cell<u32>,
 }
 
 impl FakeService {
@@ -85,13 +90,22 @@ impl FakeService {
         Self {
             config: config.to_owned(),
             failing_step,
-            loaded: RefCell::new(None),
-            applied: Cell::new(0),
+            stays_broken: false,
+            outside_edit: None,
+            candidate: RefCell::default(),
+            loaded: RefCell::default(),
         }
     }
 
-    fn result(&self, step: ChangeStep) -> Result<(), String> {
-        if self.failing_step == Some(step) {
+    fn run(&self, step: ChangeStep) -> Result<(), String> {
+        if let Some((edited_step, contents)) = self.outside_edit
+            && edited_step == step
+        {
+            fs::write(&self.config, contents).unwrap();
+        }
+        let is_restored = step != ChangeStep::Validate
+            && self.loaded.borrow().as_deref() != Some(self.candidate.borrow().as_str());
+        if self.failing_step == Some(step) && (self.stays_broken || !is_restored) {
             return Err(format!("tool said no at {step:?}"));
         }
 
@@ -101,21 +115,17 @@ impl FakeService {
 
 impl ConfigTarget for FakeService {
     fn validate(&self, candidate: &Path) -> Result<(), String> {
-        assert!(candidate.exists());
-        self.result(ChangeStep::Validate)
+        *self.candidate.borrow_mut() = fs::read_to_string(candidate).unwrap();
+        self.run(ChangeStep::Validate)
     }
 
     fn apply(&self) -> Result<(), String> {
-        self.applied.set(self.applied.get() + 1);
         *self.loaded.borrow_mut() = fs::read_to_string(&self.config).ok();
-        if self.applied.get() > 1 {
-            return Ok(());
-        }
-        self.result(ChangeStep::Apply)
+        self.run(ChangeStep::Apply)
     }
 
     fn check_health(&self) -> Result<(), String> {
-        self.result(ChangeStep::HealthCheck)
+        self.run(ChangeStep::HealthCheck)
     }
 }
 
@@ -136,6 +146,7 @@ fn a_good_change_is_written_backed_up_and_recorded() {
 
     fixture.write(&snapshot, "new\n", &service).unwrap();
 
+    assert_eq!(*service.candidate.borrow(), "new\n");
     assert_eq!(fs::read_to_string(&path).unwrap(), "new\n");
     assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o640);
     assert_eq!(fixture.backups_of(&path), ["old\n"]);
@@ -195,7 +206,7 @@ fn a_file_that_cannot_be_backed_up_is_not_changed() {
         }
     ));
     assert_eq!(fs::read_to_string(&path).unwrap(), "old\n");
-    assert_eq!(service.applied.get(), 0);
+    assert_eq!(*service.loaded.borrow(), None);
 }
 
 #[test]
@@ -257,4 +268,92 @@ fn file_contents_never_reach_the_audit_log() {
         .unwrap_err();
 
     assert!(!fixture.last_audit_entry().detail.contains("password"));
+}
+
+#[test]
+fn an_edit_made_during_validation_stops_the_write() {
+    let fixture = Fixture::new();
+    let path = fixture.file("old\n");
+    let mut service = FakeService::new(&path, None);
+    service.outside_edit = Some((ChangeStep::Validate, "theirs\n"));
+    let snapshot = FileSnapshot::read(&path).unwrap();
+
+    let error = fixture.write(&snapshot, "new\n", &service).unwrap_err();
+
+    assert!(matches!(error, AgentError::ChangedOutside { .. }));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "theirs\n");
+}
+
+#[test]
+fn a_restore_does_not_overwrite_an_edit_made_meanwhile() {
+    let fixture = Fixture::new();
+    let path = fixture.file("old\n");
+    let mut service = FakeService::new(&path, Some(ChangeStep::Apply));
+    service.outside_edit = Some((ChangeStep::Apply, "theirs\n"));
+    let snapshot = FileSnapshot::read(&path).unwrap();
+
+    let error = fixture.write(&snapshot, "new\n", &service).unwrap_err();
+
+    let AgentError::ChangeFailed { restore_error, .. } = error else {
+        panic!("expected a failed change, got {error:?}");
+    };
+    assert!(restore_error.unwrap().contains("changed outside homepanel"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "theirs\n");
+    assert_eq!(fixture.backups_of(&path), ["old\n"]);
+}
+
+#[test]
+fn a_service_that_stays_broken_after_the_restore_is_reported() {
+    let fixture = Fixture::new();
+    let path = fixture.file("old\n");
+    let mut service = FakeService::new(&path, Some(ChangeStep::HealthCheck));
+    service.stays_broken = true;
+    let snapshot = FileSnapshot::read(&path).unwrap();
+
+    let error = fixture.write(&snapshot, "new\n", &service).unwrap_err();
+
+    let AgentError::ChangeFailed { restore_error, .. } = error else {
+        panic!("expected a failed change, got {error:?}");
+    };
+    assert_eq!(restore_error.unwrap(), "tool said no at HealthCheck");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "old\n");
+}
+
+#[test]
+fn a_folder_that_does_not_exist_fails_at_the_write_step() {
+    let fixture = Fixture::new();
+    let path = fixture.folder.path().join("missing/new.conf");
+    let snapshot = FileSnapshot::read(&path).unwrap();
+
+    let error = fixture
+        .write(&snapshot, "new\n", &FakeService::new(&path, None))
+        .unwrap_err();
+
+    assert!(matches!(
+        error,
+        AgentError::ChangeFailed {
+            step: ChangeStep::Write,
+            restore_error: None,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_change_that_cannot_be_recorded_is_reported() {
+    let fixture = Fixture::new();
+    let path = fixture.file("old\n");
+    let snapshot = FileSnapshot::read(&path).unwrap();
+    fixture
+        .database
+        .lock()
+        .execute_batch("DROP TABLE audit")
+        .unwrap();
+
+    let error = fixture
+        .write(&snapshot, "new\n", &FakeService::new(&path, None))
+        .unwrap_err();
+
+    assert!(matches!(error, AgentError::NotRecorded { .. }));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "new\n");
 }

@@ -1,10 +1,12 @@
+#![allow(clippy::unwrap_used)]
+
 use std::{
     os::unix::fs::PermissionsExt,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicI64, Ordering},
+        atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use homepanel_agent::{
@@ -26,6 +28,8 @@ const ELSEWHERE: &str = "192.0.2.2";
 #[derive(Clone, Default)]
 struct FakeAccounts {
     alice_lost_admin: Arc<AtomicBool>,
+    password_checks: Arc<AtomicUsize>,
+    check_duration: Duration,
 }
 
 impl Accounts for FakeAccounts {
@@ -39,6 +43,8 @@ impl Accounts for FakeAccounts {
         password: &Password,
         _client_address: std::net::IpAddr,
     ) -> PasswordCheck {
+        self.password_checks.fetch_add(1, Ordering::Relaxed);
+        std::thread::sleep(self.check_duration);
         if self.exists(username) && password.expose() == "correct" {
             return PasswordCheck::Accepted;
         }
@@ -60,14 +66,17 @@ struct Panel {
 
 impl Panel {
     fn new() -> Self {
+        Self::with(FakeAccounts::default(), Duration::ZERO)
+    }
+
+    fn with(accounts: FakeAccounts, failed_sign_in_duration: Duration) -> Self {
         let folder = TempDir::new().unwrap();
         let database = Database::open(&folder.path().join("test.db")).unwrap();
-        let accounts = FakeAccounts::default();
         let now = Arc::new(AtomicI64::new(1_000_000));
         let clock = Arc::clone(&now);
         let service = Service::new(Arc::new(database), Box::new(accounts.clone()))
             .with_clock(Box::new(move || clock.load(Ordering::Relaxed)))
-            .with_failed_sign_in_duration(Duration::ZERO);
+            .with_failed_sign_in_duration(failed_sign_in_duration);
 
         Self {
             service,
@@ -215,20 +224,45 @@ fn slow_failures_and_failures_before_a_success_do_not_block() {
 
 #[test]
 fn attempts_sent_at_once_cannot_get_past_the_limit() {
-    let panel = Panel::new();
+    let accounts = FakeAccounts {
+        check_duration: Duration::from_millis(200),
+        ..FakeAccounts::default()
+    };
+    let panel = Panel::with(accounts, Duration::ZERO);
 
-    let checked = std::thread::scope(|scope| {
-        let attempts: Vec<_> = (0..20)
-            .map(|_| scope.spawn(|| panel.sign_in("alice", "wrong", HOME)))
-            .collect();
-        attempts
-            .into_iter()
-            .map(|attempt| attempt.join().unwrap().unwrap_err())
-            .filter(|error| *error == AgentError::SignInFailed)
-            .count()
+    std::thread::scope(|scope| {
+        for _ in 0..20 {
+            scope.spawn(|| panel.sign_in("alice", "wrong", HOME).unwrap_err());
+        }
     });
 
-    assert_eq!(checked, 5);
+    assert_eq!(panel.accounts.password_checks.load(Ordering::Relaxed), 5);
+}
+
+#[test]
+fn every_refused_sign_in_takes_the_same_time() {
+    let duration = Duration::from_millis(150);
+    let panel = Panel::with(FakeAccounts::default(), duration);
+
+    for (username, password) in [("alice", "wrong"), ("bob", "correct"), ("nobody", "x")] {
+        let started = Instant::now();
+        panel.sign_in(username, password, HOME).unwrap_err();
+        assert!(
+            started.elapsed() >= duration,
+            "{username} was refused early"
+        );
+    }
+}
+
+#[test]
+fn a_password_typed_as_the_username_is_not_stored() {
+    let panel = Panel::new();
+    panel.sign_in("my-password", "typo", HOME).unwrap_err();
+
+    for file in std::fs::read_dir(panel.folder.path()).unwrap() {
+        let contents = std::fs::read(file.unwrap().path()).unwrap();
+        assert!(!contents.windows(11).any(|window| window == b"my-password"));
+    }
 }
 
 #[test]

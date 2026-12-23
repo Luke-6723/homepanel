@@ -53,13 +53,20 @@ impl FromRequestParts<AppState> for Caller {
 
 impl Caller {
     async fn call(self, request: Request) -> Result<Response, ApiError> {
-        let response = self
+        let has_cookie = self.session.is_some();
+        let result = self
             .state
             .agent
             .call(self.session, self.client_address.0, request)
-            .await?;
+            .await;
 
-        Ok(response)
+        result.map_err(|error| {
+            let error = ApiError::from(error);
+            if has_cookie {
+                return error.for_request_with_cookie();
+            }
+            error
+        })
     }
 }
 

@@ -85,6 +85,7 @@ a {
 }
 
 main:focus,
+tr:focus,
 h2:focus {
   outline: none;
 }
@@ -279,6 +280,12 @@ pre {
   accent-color: var(--link);
 }
 
+.standalone-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+
 .secondary {
   color: var(--secondary);
   font-size: 14px;
@@ -304,6 +311,7 @@ pre {
   border-radius: 4px;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .tag.failed {
@@ -446,5 +454,9 @@ pre {
 
   .bottom-bar a:focus-visible {
     outline-offset: -4px;
+  }
+
+  .bottom-bar a[aria-current]:focus-visible {
+    outline-color: #ffffff;
   }
 }

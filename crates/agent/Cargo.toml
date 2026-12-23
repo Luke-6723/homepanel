@@ -34,3 +34,7 @@ path = "../../tests/agent_socket.rs"
 [[test]]
 name = "config_writer"
 path = "../../tests/config_writer.rs"
+
+[[test]]
+name = "linux_accounts"
+path = "../../tests/linux_accounts.rs"

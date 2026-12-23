@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
@@ -16,18 +16,42 @@ const themes: { value: Theme; name: string }[] = [
 export function ThemeForm({ savedTheme }: { savedTheme: Theme }): ReactNode {
   const [theme, setTheme] = useState(savedTheme);
   const [error, setError] = useState<ApiError | null>(null);
+  const saved = useRef(savedTheme);
+  const wanted = useRef(savedTheme);
+  const isSaving = useRef(false);
+
+  const show = (shown: Theme): void => {
+    wanted.current = shown;
+    setTheme(shown);
+    applyTheme(shown);
+  };
+
+  // One request at a time, so that quick choices cannot be saved out of order.
+  const saveLatest = async (): Promise<void> => {
+    if (isSaving.current) {
+      return;
+    }
+    isSaving.current = true;
+
+    while (wanted.current !== saved.current) {
+      const chosen = wanted.current;
+      try {
+        await changeSettings({ theme: chosen });
+        saved.current = chosen;
+      } catch (reason) {
+        if (wanted.current === chosen) {
+          show(saved.current);
+          setError(toApiError(reason));
+        }
+      }
+    }
+    isSaving.current = false;
+  };
 
   const choose = (chosen: Theme): void => {
-    const previous = theme;
-    setTheme(chosen);
-    applyTheme(chosen);
     setError(null);
-
-    changeSettings({ theme: chosen }).catch((reason: unknown) => {
-      setTheme(previous);
-      applyTheme(previous);
-      setError(toApiError(reason));
-    });
+    show(chosen);
+    void saveLatest();
   };
 
   return (

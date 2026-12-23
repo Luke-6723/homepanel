@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ErrorNotice } from '../components/ErrorNotice';
@@ -31,9 +31,13 @@ function ResultTag({ result }: { result: AuditEntry['result'] }): ReactNode {
   return <span className="tag">Done</span>;
 }
 
+function rowId(entryId: number): string {
+  return `entry-${String(entryId)}`;
+}
+
 function EntryRow({ entry }: { entry: AuditEntry }): ReactNode {
   return (
-    <tr>
+    <tr id={rowId(entry.id)} tabIndex={-1}>
       <td className="when">
         <Time at={entry.at} />
       </td>
@@ -56,6 +60,14 @@ function EntryList({ firstPage }: { firstPage: AuditPage }): ReactNode {
   const pages = [firstPage, ...olderPages];
   const entries = pages.flatMap((page) => page.entries);
   const hasMore = pages.at(-1)?.has_more === true;
+
+  const firstOlderId = olderPages.at(-1)?.entries[0]?.id;
+
+  useEffect(() => {
+    if (firstOlderId !== undefined) {
+      document.getElementById(rowId(firstOlderId))?.focus();
+    }
+  }, [firstOlderId]);
 
   const loadOlder = (): void => {
     if (isLoading) {

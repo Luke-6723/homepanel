@@ -112,7 +112,8 @@ test('activity shows each entry in words and loads older ones', async () => {
   );
   await user.click(screen.getByRole('button', { name: 'Show older' }));
 
-  expect(await screen.findByText('alice signed in')).toBeTruthy();
+  const olderRow = (await screen.findByText('alice signed in')).closest('tr');
+  expect(document.activeElement).toBe(olderRow);
   expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
 });
 
@@ -178,6 +179,40 @@ test('a theme that cannot be saved is put back', async () => {
 
   expect((await screen.findByRole('alert')).textContent).toContain('Something went wrong.');
   expect(document.documentElement.dataset.theme).toBe('dark');
+});
+
+test('quick theme choices are saved in order and the last one wins', async () => {
+  const user = userEvent.setup();
+  const saves: unknown[] = [];
+  let refuseFirst = (): void => undefined;
+  fakeServer({
+    'GET /api/session': () => json(session),
+    'GET /api/settings': () => json({ session_idle_hours: 12, theme: 'dark' }),
+    'GET /api/sessions': () => json([]),
+    'PATCH /api/settings': (body) => {
+      saves.push(body);
+      if (saves.length > 1) {
+        return json({ session_idle_hours: 12, theme: 'system' });
+      }
+      return new Promise((resolve) => {
+        refuseFirst = () => {
+          resolve(refusal(500, 'internal', 'Something went wrong.'));
+        };
+      });
+    },
+  });
+  open('/settings');
+
+  await user.click(await screen.findByLabelText('Light'));
+  await user.click(screen.getByLabelText('Follow the system'));
+  expect(saves).toEqual([{ theme: 'light' }]);
+  refuseFirst();
+
+  await waitFor(() => {
+    expect(saves).toEqual([{ theme: 'light' }, { theme: 'system' }]);
+  });
+  expect(screen.getByLabelText<HTMLInputElement>('Follow the system').checked).toBe(true);
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 test('another session can be ended from settings', async () => {

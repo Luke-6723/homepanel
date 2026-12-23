@@ -10,6 +10,7 @@ use homepanel_protocol::{
     SessionInfo, SessionToken, Settings, SettingsChange,
 };
 use rusqlite::Connection;
+use sha2::{Digest, Sha256};
 
 use crate::{
     accounts::{Accounts, PasswordCheck},
@@ -109,8 +110,8 @@ impl Service {
     ) -> Result<Response, AgentError> {
         let started = Instant::now();
         let subjects = [
-            format!("user:{}", truncate(username, MAX_USERNAME_BYTES)),
-            format!("address:{client_address}"),
+            limit_subject("user", username),
+            limit_subject("address", &client_address.to_string()),
         ];
 
         self.begin_attempt(&subjects)?;
@@ -368,9 +369,8 @@ fn new_token() -> Result<SessionToken, AgentError> {
         tracing::error!("could not read random bytes: {error}");
         AgentError::Internal
     })?;
-    let token = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
 
-    Ok(SessionToken::new(token))
+    Ok(SessionToken::new(to_hex(&bytes)))
 }
 
 fn server_name() -> Result<String, AgentError> {
@@ -382,8 +382,13 @@ fn server_name() -> Result<String, AgentError> {
     Ok(name.to_string_lossy().into_owned())
 }
 
-fn truncate(text: &str, max_bytes: usize) -> &str {
-    &text[..text.floor_char_boundary(max_bytes)]
+/// Hashed, because people sometimes type their password into the username field.
+fn limit_subject(kind: &str, value: &str) -> String {
+    to_hex(&Sha256::digest(format!("{kind}:{value}")))
+}
+
+fn to_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub fn unix_time() -> i64 {

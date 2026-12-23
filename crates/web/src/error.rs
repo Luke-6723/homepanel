@@ -9,6 +9,8 @@ use serde::Serialize;
 
 use crate::{agent_client::CallError, cookie};
 
+const SESSION_REQUIRED: &str = "session_required";
+
 #[derive(Debug, Serialize)]
 struct ErrorBody {
     code: &'static str,
@@ -22,6 +24,7 @@ pub struct ApiError {
     status: StatusCode,
     body: ErrorBody,
     retry_after_seconds: Option<i64>,
+    clears_cookie: bool,
 }
 
 impl ApiError {
@@ -34,7 +37,15 @@ impl ApiError {
                 detail: None,
             },
             retry_after_seconds: None,
+            clears_cookie: false,
         }
+    }
+
+    /// Drops a session cookie that no longer works. A request that came without the
+    /// cookie must not do this: another site can cause one, and would sign the user out.
+    pub fn for_request_with_cookie(mut self) -> Self {
+        self.clears_cookie = self.body.code == SESSION_REQUIRED;
+        self
     }
 
     fn with_detail(mut self, detail: String) -> Self {
@@ -107,7 +118,7 @@ impl From<AgentError> for ApiError {
             },
             AgentError::SessionRequired => Self::new(
                 StatusCode::UNAUTHORIZED,
-                "session_required",
+                SESSION_REQUIRED,
                 "Sign in to continue.",
             ),
             AgentError::InvalidInput(message) => Self::invalid_input(message),
@@ -124,6 +135,11 @@ impl From<AgentError> for ApiError {
                 message,
                 restore_error,
             } => change_failed(step, &path, message, restore_error),
+            AgentError::NotRecorded { path } => Self::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "not_recorded",
+                format!("{path} was changed, but this could not be added to the activity log."),
+            ),
             AgentError::Internal => Self::internal(),
         }
     }
@@ -190,7 +206,6 @@ impl From<QueryRejection> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let is_session_over = self.body.code == "session_required";
         let mut response = (self.status, Json(self.body)).into_response();
 
         if let Some(seconds) = self.retry_after_seconds {
@@ -198,7 +213,7 @@ impl IntoResponse for ApiError {
                 .headers_mut()
                 .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
         }
-        if is_session_over {
+        if self.clears_cookie {
             response
                 .headers_mut()
                 .insert(header::SET_COOKIE, cookie::clear());

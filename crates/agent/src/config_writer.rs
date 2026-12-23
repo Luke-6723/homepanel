@@ -96,7 +96,12 @@ impl ConfigWriter {
         let _guard = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
 
         let outcome = self.change(snapshot, new_contents, target);
-        self.record(actor, &snapshot.path, &outcome);
+        let is_recorded = self.record(actor, &snapshot.path, &outcome);
+        if outcome.is_ok() && !is_recorded {
+            return Err(AgentError::NotRecorded {
+                path: snapshot.path.display().to_string(),
+            });
+        }
 
         outcome
     }
@@ -133,13 +138,13 @@ impl ConfigWriter {
             .map_err(not_replaced)?;
         refuse_if_changed(snapshot)?;
 
-        replace(path, candidate)
+        put_in_place(snapshot, candidate)
             .map_err(failed_at(ChangeStep::Write))
-            .and_then(|()| activate(target))
-            .map_err(|failure| {
-                let restored = restore(snapshot, metadata.as_ref(), target);
-                change_failed(path, failure, restored.err())
-            })
+            .map_err(not_replaced)?;
+        activate(target).map_err(|failure| {
+            let restored = restore(snapshot, new_contents, metadata.as_ref(), target);
+            change_failed(path, failure, restored.err())
+        })
     }
 
     fn back_up(&self, snapshot: &FileSnapshot) -> io::Result<()> {
@@ -168,7 +173,7 @@ impl ConfigWriter {
         File::open(&directory)?.sync_all()
     }
 
-    fn record(&self, actor: &Actor, path: &Path, outcome: &Result<(), AgentError>) {
+    fn record(&self, actor: &Actor, path: &Path, outcome: &Result<(), AgentError>) -> bool {
         let (result, detail) = match outcome {
             Ok(()) => (AuditResult::Succeeded, String::new()),
             Err(error) => (AuditResult::Failed, describe(error)),
@@ -184,7 +189,10 @@ impl ConfigWriter {
 
         if let Err(error) = audit::record(&self.database.lock(), &entry) {
             tracing::error!("could not record a change to {}: {error}", path.display());
+            return false;
         }
+
+        true
     }
 }
 
@@ -263,6 +271,16 @@ fn write_candidate(
     Ok(candidate)
 }
 
+/// A new file must not replace one that somebody else created in the meantime.
+fn put_in_place(snapshot: &FileSnapshot, candidate: NamedTempFile) -> io::Result<()> {
+    if snapshot.contents.is_some() {
+        return replace(&snapshot.path, candidate);
+    }
+    candidate.persist_noclobber(&snapshot.path)?;
+
+    sync_parent(&snapshot.path)
+}
+
 fn replace(path: &Path, candidate: NamedTempFile) -> io::Result<()> {
     candidate.persist(path)?;
 
@@ -281,15 +299,21 @@ fn activate(target: &dyn ConfigTarget) -> Result<(), StepFailure> {
     })
 }
 
-/// Puts the original back and applies it, so that the service runs it again.
+/// Puts the original back, applies it and checks that the service recovered. An edit
+/// somebody made in the meantime is left alone, because no backup holds it.
 fn restore(
     snapshot: &FileSnapshot,
+    new_contents: &[u8],
     metadata: Option<&Metadata>,
     target: &dyn ConfigTarget,
 ) -> Result<(), String> {
+    let current = read_if_exists(&snapshot.path).map_err(|error| error.to_string())?;
+    if current.as_deref() != Some(new_contents) {
+        return Err("The file was changed outside homepanel, so it was left as it is.".to_owned());
+    }
     restore_file(snapshot, metadata).map_err(|error| error.to_string())?;
 
-    target.apply()
+    activate(target).map_err(|failure| failure.message)
 }
 
 fn restore_file(snapshot: &FileSnapshot, metadata: Option<&Metadata>) -> io::Result<()> {
