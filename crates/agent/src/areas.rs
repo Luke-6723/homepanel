@@ -7,7 +7,7 @@ pub mod metrics;
 mod remote_access;
 mod services;
 mod shares;
-mod storage;
+pub mod storage;
 mod terminal;
 mod updates;
 

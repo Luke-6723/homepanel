@@ -1,0 +1,270 @@
+//! Everything the area knows about disks, mounts and pools at one moment.
+
+use std::{fs, path::Path};
+
+use homepanel_protocol::areas::storage::{Filesystem, Member, Pool};
+
+use super::{
+    devices::{self, Device, Scope, Usage},
+    fstab::{self, Entry},
+    mergerfs::{self, Settings},
+};
+
+const REDUNDANT_RAID: [&str; 5] = ["raid1", "raid4", "raid5", "raid6", "raid10"];
+
+pub struct Mount {
+    pub mount_point: String,
+    pub kind: String,
+}
+
+pub struct Inventory {
+    pub devices: Vec<Device>,
+    pub entries: Vec<Entry>,
+    pub mounts: Vec<Mount>,
+    scope: Scope,
+    swaps: String,
+}
+
+/// The mounted device below a path, and the disk it is on.
+struct Place<'a> {
+    disk: &'a Device,
+    is_on_redundant_raid: bool,
+}
+
+impl Inventory {
+    pub fn read(scope: Scope, fstab: &Path) -> Result<Self, String> {
+        let read = |path: &Path| {
+            fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+        };
+
+        Ok(Self {
+            devices: devices::read(scope)?,
+            entries: fstab::parse(&read(fstab)?),
+            mounts: parse_mounts(&read(Path::new("/proc/self/mountinfo"))?),
+            scope,
+            swaps: read(Path::new("/proc/swaps"))?,
+        })
+    }
+
+    pub fn disk(&self, name: &str) -> Option<&Device> {
+        self.devices.iter().find(|disk| disk.name == name)
+    }
+
+    pub fn refusal(&self, disk: &Device) -> Option<String> {
+        let usage = Usage {
+            scope: self.scope,
+            swaps: &self.swaps,
+            fstab: &self.entries,
+            all: &self.devices,
+        };
+
+        devices::refusal(disk, &usage)
+    }
+
+    pub fn is_mounted(&self, path: &str) -> bool {
+        self.mounts.iter().any(|mount| mount.mount_point == path)
+    }
+
+    pub fn filesystems(&self) -> Vec<Filesystem> {
+        let mut found: Vec<Filesystem> = Vec::new();
+
+        for (disk, device) in self.mounted_devices() {
+            let Some(mount_point) = device.main_mount_point() else {
+                continue;
+            };
+            if let Some(known) = found.iter_mut().find(|known| known.device == device.name) {
+                known.disk = None;
+                continue;
+            }
+            found.push(Filesystem {
+                mount_point: mount_point.to_owned(),
+                device: device.name.clone(),
+                disk: Some(disk.name.clone()),
+                kind: self.kind_of(mount_point),
+                space: devices::space(mount_point),
+                can_join_pool: self.can_join_pool(mount_point),
+            });
+        }
+        found.sort_by(|first, second| first.mount_point.cmp(&second.mount_point));
+
+        found
+    }
+
+    fn mounted_devices(&self) -> impl Iterator<Item = (&Device, &Device)> {
+        self.devices
+            .iter()
+            .flat_map(|disk| disk.tree().into_iter().map(move |device| (disk, device)))
+    }
+
+    fn kind_of(&self, mount_point: &str) -> String {
+        self.mounts
+            .iter()
+            .rfind(|mount| mount.mount_point == mount_point)
+            .map(|mount| mount.kind.clone())
+            .unwrap_or_default()
+    }
+
+    /// Only a filesystem that is mounted at every start may join. Otherwise the pool would
+    /// write into the empty folder after the next one.
+    fn can_join_pool(&self, mount_point: &str) -> bool {
+        let is_in_fstab = self
+            .entries
+            .iter()
+            .any(|entry| entry.mount_point == mount_point);
+        let is_member = self
+            .pool_entries()
+            .flat_map(|entry| mergerfs::parse_branches(&entry.source))
+            .any(|branch| Path::new(&branch.path).starts_with(mount_point));
+
+        is_in_fstab
+            && !is_member
+            && !devices::is_system_folder(mount_point)
+            && !mount_point.contains([':', '=', ',', '*', '?', '[', '\\'])
+            && !mount_point.contains(char::is_whitespace)
+    }
+
+    fn pool_entries(&self) -> impl Iterator<Item = &Entry> {
+        self.entries
+            .iter()
+            .filter(|entry| mergerfs::is_pool(&entry.kind))
+    }
+
+    /// Every pool in fstab, and those that something else has mounted.
+    pub fn pools(&self) -> Vec<Pool> {
+        let mut mount_points: Vec<&str> = Vec::new();
+        let mounted = self
+            .mounts
+            .iter()
+            .filter(|mount| mergerfs::is_pool(&mount.kind))
+            .map(|mount| mount.mount_point.as_str());
+        for mount_point in self
+            .pool_entries()
+            .map(|entry| entry.mount_point.as_str())
+            .chain(mounted)
+        {
+            if !mount_points.contains(&mount_point) {
+                mount_points.push(mount_point);
+            }
+        }
+
+        mount_points
+            .into_iter()
+            .filter_map(|mount_point| self.pool(mount_point))
+            .collect()
+    }
+
+    pub fn pool(&self, mount_point: &str) -> Option<Pool> {
+        let entries: Vec<_> = self
+            .pool_entries()
+            .filter(|entry| entry.mount_point == mount_point)
+            .collect();
+        let is_mounted = self
+            .mounts
+            .iter()
+            .rfind(|mount| mount.mount_point == mount_point)
+            .is_some_and(|mount| mergerfs::is_pool(&mount.kind));
+        let running = is_mounted.then(|| Settings::read_running(mount_point));
+        let read_only_reason = read_only_reason(entries.len(), running.as_ref());
+        let settings = match running {
+            Some(Ok(settings)) => settings,
+            _ => Settings::from_entry(entries.first()?, None),
+        };
+
+        Some(Pool {
+            mount_point: mount_point.to_owned(),
+            is_mounted,
+            space: is_mounted.then(|| devices::space(mount_point)).flatten(),
+            has_redundancy: !settings.branches.is_empty()
+                && settings.branches.iter().all(|branch| {
+                    self.place(&branch.path)
+                        .is_some_and(|place| place.is_on_redundant_raid)
+                }),
+            members: settings
+                .branches
+                .iter()
+                .map(|branch| self.member(&branch.path))
+                .collect(),
+            create_policy: settings.create_policy,
+            minimum_free_bytes: settings.minimum_free_bytes,
+            is_missing_redundancy_acknowledged: false,
+            read_only_reason,
+        })
+    }
+
+    fn member(&self, path: &str) -> Member {
+        let is_waiting_for_mount = self
+            .entries
+            .iter()
+            .filter(|entry| {
+                entry.mount_point != "/" && Path::new(path).starts_with(&entry.mount_point)
+            })
+            .any(|entry| !self.is_mounted(&entry.mount_point));
+        let is_mounted = !is_waiting_for_mount && Path::new(path).is_dir();
+
+        Member {
+            path: path.to_owned(),
+            disk: is_mounted
+                .then(|| self.place(path))
+                .flatten()
+                .map(|place| place.disk.name.clone()),
+            is_mounted,
+            space: is_mounted.then(|| devices::space(path)).flatten(),
+        }
+    }
+
+    fn place(&self, path: &str) -> Option<Place<'_>> {
+        let mount_point = self
+            .mounts
+            .iter()
+            .filter(|mount| Path::new(path).starts_with(&mount.mount_point))
+            .max_by_key(|mount| mount.mount_point.len())?
+            .mount_point
+            .as_str();
+        let (disk, device) = self
+            .mounted_devices()
+            .find(|(_, device)| device.mount_points().any(|point| point == mount_point))?;
+        let is_on_redundant_raid = disk
+            .tree()
+            .into_iter()
+            .filter(|between| REDUNDANT_RAID.contains(&between.kind.as_str()))
+            .any(|raid| raid.tree().iter().any(|above| above.name == device.name));
+
+        Some(Place {
+            disk,
+            is_on_redundant_raid,
+        })
+    }
+}
+
+fn read_only_reason(entries: usize, running: Option<&Result<Settings, String>>) -> Option<String> {
+    if entries == 0 {
+        return Some(
+            "This pool is not in the list of mounts (fstab), so homepanel cannot change it."
+                .to_owned(),
+        );
+    }
+    if entries > 1 {
+        return Some(
+            "This pool is in the list of mounts (fstab) more than once, so homepanel cannot tell which one counts."
+                .to_owned(),
+        );
+    }
+
+    match running {
+        None => Some("The pool is not mounted, so a change could not be tested.".to_owned()),
+        Some(Err(message)) => Some(format!("The pool does not answer. {message}")),
+        Some(Ok(_)) => None,
+    }
+}
+
+pub fn parse_mounts(text: &str) -> Vec<Mount> {
+    text.lines()
+        .filter_map(|line| {
+            let (mount, source) = line.split_once(" - ")?;
+            Some(Mount {
+                mount_point: fstab::unescape(mount.split(' ').nth(4)?),
+                kind: source.split(' ').next()?.to_owned(),
+            })
+        })
+        .collect()
+}
