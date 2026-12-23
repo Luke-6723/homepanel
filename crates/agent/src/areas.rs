@@ -1,7 +1,7 @@
 //! One module per area of the panel. This file only connects them.
 
 pub mod alerts;
-mod docker;
+pub mod docker;
 mod logs;
 pub mod metrics;
 mod remote_access;
@@ -37,6 +37,7 @@ pub struct Dependencies {
     pub config_writer: Arc<ConfigWriter>,
     pub problems: Arc<ProblemBoard>,
     pub alert_endpoints: alerts::Endpoints,
+    pub docker_tools: docker::Tools,
     /// Readable by root only. An area keeps its files in a folder of its own here.
     pub state_directory: PathBuf,
 }
@@ -49,6 +50,7 @@ impl Dependencies {
             config_writer: Arc::new(ConfigWriter::new(Arc::clone(&database), backups)),
             problems: Arc::new(ProblemBoard::default()),
             alert_endpoints: alerts::Endpoints::default(),
+            docker_tools: docker::Tools::default(),
             state_directory: state_directory.to_owned(),
             database,
         }

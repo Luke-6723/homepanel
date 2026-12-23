@@ -66,3 +66,11 @@ path = "../../tests/alerts.rs"
 [[test]]
 name = "updates"
 path = "../../tests/updates.rs"
+
+[[test]]
+name = "docker"
+path = "../../tests/docker.rs"
+
+[[test]]
+name = "docker_files"
+path = "../../tests/docker_files.rs"
