@@ -22,6 +22,7 @@ use homepanel_agent::{
     areas::{Areas, Dependencies},
     audit::Actor,
     database::Database,
+    sessions::Session,
 };
 use homepanel_protocol::{
     AgentError,
@@ -125,9 +126,13 @@ impl Lab {
             username: Some("alice".to_owned()),
             client_address: "192.0.2.1".to_owned(),
         };
+        let session = Session {
+            id: 1,
+            username: "alice".to_owned(),
+        };
         match self
             .areas
-            .handle(&actor, "alice", AreaRequest::Storage(request))?
+            .handle(&actor, &session, AreaRequest::Storage(request))?
         {
             AreaResponse::Storage(response) => Ok(response),
             _ => panic!("expected an answer about storage"),
@@ -287,7 +292,7 @@ fn check_raid(lab: &mut Lab) {
         .chain(halves.iter().map(String::as_str))
         .collect();
     run("mdadm", &arguments);
-    lab.assert_refused("hpt-half1", "is built on it");
+    lab.assert_refused("hpt-half1", "is in use by md");
 
     run("mkfs.ext4", &["-q", RAID]);
     for folder in [RAID_MEMBER, RAID_POOL] {

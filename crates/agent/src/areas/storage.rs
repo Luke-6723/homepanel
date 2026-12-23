@@ -265,7 +265,13 @@ impl Storage {
             Request::Locate { pool, path } => {
                 return self.locate(&pool, &path).map(Response::Locations);
             }
-            Request::CheckDisks => self.ask_disks(true).map_err(internal)?,
+            Request::CheckDisks => {
+                self.ask_disks(true)
+                    .map_err(|detail| AgentError::ToolFailed {
+                        message: "The disks could not be listed.".to_owned(),
+                        detail,
+                    })?
+            }
             Request::ChangePool { pool, change } => self.change_pool(context, &pool, &change)?,
             Request::AddMember { pool, path } => self.add_member(context, &pool, &path)?,
             Request::RemoveMember { pool, path } => self.remove_member(context, &pool, &path)?,
@@ -446,7 +452,11 @@ impl Storage {
         edit: impl FnOnce(&str, &Entry, &Settings) -> String,
     ) -> Result<(), AgentError> {
         let (snapshot, text) = self.read_fstab()?;
-        let before = Settings::read_running(mount_point).map_err(AgentError::InvalidInput)?;
+        let before =
+            Settings::read_running(mount_point).map_err(|detail| AgentError::ToolFailed {
+                message: format!("The pool {mount_point} does not answer."),
+                detail,
+            })?;
         let entry = fstab::parse(&text)
             .into_iter()
             .find(|entry| entry.mount_point == mount_point && mergerfs::is_pool(&entry.kind))
@@ -589,10 +599,12 @@ impl Storage {
         let storage = Arc::clone(self);
         let actor = context.actor.clone();
         let username = context.username.to_owned();
+        let session_id = context.session_id;
         std::thread::spawn(move || {
             let context = Context {
                 actor: &actor,
                 username: &username,
+                session_id,
                 database: &storage.database,
             };
             storage.prepare(&context, &plan);
@@ -755,6 +767,7 @@ fn explain(error: AgentError) -> String {
         AgentError::ChangedOutside { path, .. } => {
             format!("{path} was changed outside homepanel in the meantime.")
         }
+        AgentError::ToolFailed { message, detail } => format!("{message} {detail}"),
         AgentError::NotRecorded { path } => {
             format!("{path} was changed, but this could not be added to the activity log.")
         }

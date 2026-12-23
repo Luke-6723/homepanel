@@ -37,6 +37,13 @@ pub struct Plan {
     pub pool: Option<String>,
 }
 
+fn failed(message: &str) -> impl Fn(String) -> AgentError {
+    move |detail| AgentError::ToolFailed {
+        message: message.to_owned(),
+        detail,
+    }
+}
+
 fn refused(message: impl Into<String>) -> AgentError {
     AgentError::InvalidInput(message.into())
 }
@@ -147,10 +154,11 @@ pub fn run(
     let disk = check_again(storage, plan)?;
 
     report(PreparationStep::Partition);
-    let partition = partition(storage, plan, &disk).map_err(refused)?;
+    let partition =
+        partition(storage, plan, &disk).map_err(failed("The disk could not be partitioned."))?;
 
     report(PreparationStep::Format);
-    let uuid = format(plan, &partition).map_err(refused)?;
+    let uuid = format(plan, &partition).map_err(failed("The filesystem could not be made."))?;
 
     report(PreparationStep::Mount);
     mount(storage, actor, plan, &uuid)?;
