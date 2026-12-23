@@ -13,11 +13,12 @@ pub struct TemperatureWatch {
 }
 
 impl TemperatureWatch {
-    /// Takes the average of the last minute, so that a short peak is not a problem.
+    /// Takes the average of the last minute, so that a short peak is not a problem. A
+    /// sensor that cannot be read does not end a problem.
     pub fn check(&mut self, celsius: Option<f64>, limit: u8) -> Option<Problem> {
         let limit_celsius = f64::from(limit);
         self.started_at_celsius = match (celsius, self.started_at_celsius) {
-            (None, _) => None,
+            (None, started) => started,
             (Some(now), Some(started)) if now > limit_celsius - MARGIN_CELSIUS => Some(started),
             (Some(now), None) if now >= limit_celsius => Some(now),
             _ => None,

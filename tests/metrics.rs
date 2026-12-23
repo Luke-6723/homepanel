@@ -222,6 +222,7 @@ fn the_temperature_problem_does_not_flap_around_the_limit() {
     let started = watch.check(Some(85.0), 85);
     assert!(started.is_some());
     assert_eq!(watch.check(Some(81.0), 85), started);
+    assert_eq!(watch.check(None, 85), started);
     assert_eq!(watch.check(Some(95.0), 85), started);
     assert!(watch.check(Some(80.0), 85).is_none());
     assert!(watch.check(Some(84.0), 85).is_none());
