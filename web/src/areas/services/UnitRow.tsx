@@ -1,3 +1,4 @@
+import { ChevronRight, ScrollText } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -5,6 +6,10 @@ import { Link } from 'react-router';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { Time } from '../../components/Time';
+import { Badge } from '../../components/ui/badge';
+import { TableCell, TableRow, TableRowHead } from '../../components/ui/table';
+import { Button } from '../../components/ui/button';
+import { cn } from '../../components/ui/cn';
 import { toApiError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
 import { changeUnit } from './api';
@@ -13,19 +18,19 @@ import { actionNames, actionsFor, describeOutcome, riskOf, startupNames } from '
 
 function StateTag({ unit }: { unit: Unit }): ReactNode {
   if (unit.state === 'failed') {
-    return <span className="tag failed">Failed</span>;
+    return <Badge variant="error">Failed</Badge>;
   }
   if (unit.state === 'changing') {
-    return <span className="tag warning">Changing</span>;
+    return <Badge variant="warning">Changing</Badge>;
   }
   if (unit.state === 'inactive') {
-    return <span className="secondary">Stopped</span>;
+    return <Badge>Stopped</Badge>;
   }
   if (unit.detail === 'running') {
-    return <span className="tag">Running</span>;
+    return <Badge variant="success">Running</Badge>;
   }
 
-  return <span className="tag">Active</span>;
+  return <Badge variant="success">Active</Badge>;
 }
 
 function UnitActions({ unit }: { unit: Unit }): ReactNode {
@@ -62,24 +67,25 @@ function UnitActions({ unit }: { unit: Unit }): ReactNode {
 
   return (
     <>
-      <div className="row">
+      <div className="flex flex-wrap items-center gap-3">
         {actionsFor(unit).map((action) => (
-          <button
+          <Button
             key={action}
-            type="button"
+            size="sm"
             aria-disabled={busy !== null}
             onClick={() => {
               start(action);
             }}
           >
             {actionNames[action]}
-          </button>
+          </Button>
         ))}
-        <Link className="standalone-link" to={`/logs?unit=${encodeURIComponent(unit.name)}`}>
+        <Button size="sm" variant="ghost" render={<Link to={`/logs?unit=${encodeURIComponent(unit.name)}`} />}>
+          <ScrollText />
           View its log
-        </Link>
+        </Button>
       </div>
-      <p role="status">
+      <p role="status" className="empty:-mt-3">
         {busy !== null && 'Working on it'}
         {busy === null && message}
       </p>
@@ -111,7 +117,7 @@ function UnitTimes({ unit }: { unit: Unit }): ReactNode {
   }
 
   return (
-    <span className="secondary line">
+    <span className="block pl-6 font-normal text-muted-foreground">
       {unit.next_run !== null && (
         <>
           Next run <Time at={unit.next_run} />
@@ -135,38 +141,48 @@ interface UnitRowProps {
 
 export function UnitRow({ unit, isOpen, onToggle }: UnitRowProps): ReactNode {
   const actionsId = useId();
+  let chevronTurn = '';
+  if (isOpen) {
+    chevronTurn = 'rotate-90';
+  }
 
   return (
     <>
-      <tr {...(isOpen && { className: 'unit-open' })}>
-        <th scope="row">
+      <TableRow>
+        <TableRowHead>
           <button
             type="button"
-            className="unit-name"
+            data-slot="unit-name"
+            className="flex min-h-7 cursor-pointer items-center gap-2 rounded-md text-left font-medium outline-none hover:text-link focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11"
             aria-expanded={isOpen}
             {...(isOpen && { 'aria-controls': actionsId })}
             onClick={onToggle}
           >
+            <ChevronRight
+              className={cn('size-4 shrink-0 text-muted-foreground transition-transform', chevronTurn)}
+            />
             {unit.name}
           </button>
-          {unit.description !== '' && <span className="secondary line">{unit.description}</span>}
+          {unit.description !== '' && <span className="block pl-6 font-normal text-muted-foreground">{unit.description}</span>}
           <UnitTimes unit={unit} />
-        </th>
-        <td className="unit-state">
+        </TableRowHead>
+        <TableCell className="w-28 max-sm:w-26">
           <StateTag unit={unit} />
-        </td>
-        <td className="unit-startup">{startupNames[unit.startup]}</td>
-      </tr>
+        </TableCell>
+        <TableCell className="w-48 text-muted-foreground max-sm:hidden">{startupNames[unit.startup]}</TableCell>
+      </TableRow>
       {isOpen && (
         <tr>
-          <td colSpan={3} id={actionsId}>
-            <p className="secondary unit-startup-text">
-              Starts with the server: {startupNames[unit.startup]}
-            </p>
-            {unit.startup === 'masked' && <p>This unit is blocked, so it cannot be started.</p>}
-            {unit.kind === 'other' && <p>This kind of unit cannot be changed here.</p>}
-            <UnitActions unit={unit} />
-          </td>
+          <TableCell colSpan={3} id={actionsId} className="bg-muted pl-11!">
+            <div className="flex flex-col gap-3">
+              <p className="text-muted-foreground sm:hidden">
+                Starts with the server: {startupNames[unit.startup]}
+              </p>
+              {unit.startup === 'masked' && <p>This unit is blocked, so it cannot be started.</p>}
+              {unit.kind === 'other' && <p>This kind of unit cannot be changed here.</p>}
+              <UnitActions unit={unit} />
+            </div>
+          </TableCell>
         </tr>
       )}
     </>

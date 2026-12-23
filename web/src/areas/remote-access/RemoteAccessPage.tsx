@@ -172,19 +172,19 @@ function Managed({ overview, setup, onChange }: PartProps & { setup: Setup }): R
       <Devices devices={setup.devices} onChange={onChange} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] items-start gap-4">
         <RouterSteps setup={setup} serverAddress={overview.server_address} />
-      <EndpointForm
-        title="Address and port"
-        action="Save"
-        initial={setup.endpoint}
-        onSave={async (endpoint) => {
-          await changeEndpoint(endpoint);
-          onChange();
-        }}
-      >
-        <p className="text-sm text-muted-foreground">
-          Devices keep the address and port they were added with. After a change, add them again.
-        </p>
-      </EndpointForm>
+        <EndpointForm
+          title="Address and port"
+          action="Save"
+          initial={setup.endpoint}
+          onSave={async (endpoint) => {
+            await changeEndpoint(endpoint);
+            onChange();
+          }}
+        >
+          <p className="text-sm text-muted-foreground">
+            Devices keep the address and port they were added with. After a change, add them again.
+          </p>
+        </EndpointForm>
       </div>
     </>
   );

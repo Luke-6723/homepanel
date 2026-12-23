@@ -1,6 +1,7 @@
 import type { PointerEvent, ReactNode } from 'react';
 
 import type { ArrowKey, TerminalScreen } from './screen';
+import { Button } from '../../components/ui/button';
 
 interface KeyBarProps {
   screen: TerminalScreen | null;
@@ -30,29 +31,26 @@ export function KeyBar({ screen, isControlHeld, onControl }: KeyBarProps): React
   return (
     <div className="terminal-keys" role="toolbar" aria-label="Terminal keys">
       {keys.map(({ name, text }) => (
-        <button
+        <Button
           key={name}
-          type="button"
           onPointerDown={keepFocus}
           onClick={() => {
             screen?.press(text);
           }}
         >
           {name}
-        </button>
+        </Button>
       ))}
-      <button
-        type="button"
+      <Button
         aria-pressed={isControlHeld}
         onPointerDown={keepFocus}
         onClick={onControl}
       >
         Ctrl
-      </button>
+      </Button>
       {arrows.map(({ name, symbol, key }) => (
-        <button
+        <Button
           key={name}
-          type="button"
           aria-label={name}
           onPointerDown={keepFocus}
           onClick={() => {
@@ -60,7 +58,7 @@ export function KeyBar({ screen, isControlHeld, onControl }: KeyBarProps): React
           }}
         >
           {symbol}
-        </button>
+        </Button>
       ))}
     </div>
   );

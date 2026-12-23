@@ -25,11 +25,11 @@ export function RunOutput({ run }: { run: Run }): ReactNode {
   };
 
   if (run.output === '') {
-    return <p className="secondary">There is no output yet.</p>;
+    return <p className="text-sm text-muted-foreground">There is no output yet.</p>;
   }
 
   return (
-    <pre ref={box} className="run-output" onScroll={rememberPosition}>
+    <pre ref={box} className="max-h-105 rounded-lg border bg-muted p-3.5" onScroll={rememberPosition}>
       {run.output}
     </pre>
   );

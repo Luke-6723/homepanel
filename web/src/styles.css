@@ -1,9 +1,9 @@
-@layer theme, base, legacy, components, utilities;
+@layer theme, base, elements, components, utilities;
 
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/preflight.css' layer(base);
 @import 'tailwindcss/utilities.css' layer(utilities);
-@import './legacy.css' layer(legacy);
+@import './elements.css' layer(elements);
 
 @custom-variant dark (&:is([data-theme='dark'] *));
 
@@ -106,17 +106,8 @@
   color-scheme: light;
 }
 
-/* The names that the older styles use. */
+/* Large enough for a finger on a phone. */
 :root {
-  --page: var(--background);
-  --raised: var(--card);
-  --text: var(--foreground);
-  --secondary: var(--muted-foreground);
-  --secondary-text: var(--muted-foreground);
-  --nav-text: var(--muted-foreground);
-  --row-line: var(--border);
-  --control-border: var(--input);
-  --heading-font: 'Inter Variable', system-ui, sans-serif;
   --control-height: 36px;
   --bar-height: 0px;
 

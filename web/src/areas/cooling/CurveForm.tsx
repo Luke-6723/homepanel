@@ -2,6 +2,10 @@ import { useState } from 'react';
 import type { ReactNode, SubmitEvent } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { Button } from '../../components/ui/button';
+import { Table, TableCell, TableHead, TableRow } from '../../components/ui/table';
+import { Section } from '../../components/Section';
+import { CardPanel } from '../../components/ui/card';
 import { useAction } from '../alerts/useAction';
 import { changePlan } from './api';
 import type { CoolingState, CurvePoint, Fan, Plan } from './api';
@@ -106,123 +110,126 @@ export function CurveForm({ state }: { state: CoolingState }): ReactNode {
   };
 
   return (
-    <form className="cooling-section" onSubmit={save} aria-labelledby="curve-heading">
-      <h2 id="curve-heading">Fan curve</h2>
-      <div className="row secondary">
-        <LineName line="curve-own">Your curve</LineName>
-        {state.firmware_curve !== null && (
-          <LineName line="curve-firmware">Firmware curve</LineName>
-        )}
-      </div>
-      <div className="curve-editor">
-        <CurveChart
-          curve={drawn}
-          firmwareCurve={state.firmware_curve}
-          averageCelsius={state.average_celsius}
-          onMove={(index, target) => {
-            show(toDraft(movePoint(drawn, index, target, limits)));
-          }}
-        />
-        <table className="curve-points">
-          <caption className="visually-hidden">Points of the curve</caption>
-          <thead>
-            <tr>
-              <th scope="col">Averaged temperature</th>
-              <th scope="col">Fan speed</th>
-            </tr>
-          </thead>
-          <tbody>
-            {draft.map((point, index) => (
-              <tr key={index}>
-                <td>
-                  <span className="unit-field">
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      aria-label={`Temperature of point ${String(index + 1)} in °C`}
-                      min={limits.min_celsius}
-                      max={limits.max_celsius}
-                      required
-                      value={point.celsius}
-                      onChange={(event) => {
-                        type(index, 'celsius', event.target.value);
-                      }}
-                    />
-                    <span aria-hidden="true">°C</span>
-                  </span>
-                </td>
-                <td>
-                  <span className="unit-field">
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      aria-label={`Fan speed of point ${String(index + 1)} in %`}
-                      min={limits.min_percent}
-                      max={100}
-                      required
-                      value={point.percent}
-                      onChange={(event) => {
-                        type(index, 'percent', event.target.value);
-                      }}
-                    />
-                    <span aria-hidden="true">%</span>
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {choices.length > 1 && (
-        <label className="fan-choice">
-          Fan that cools the processor
-          <select
-            required
-            value={fanId ?? ''}
-            onChange={(event) => {
-              setChosenFan(event.target.value);
-              action.clear();
-            }}
-          >
-            {fanId === null && <option value="">Choose a fan</option>}
-            {choices.map((fan) => (
-              <option key={fan.id} value={fan.id}>
-                {fan.name}, {fan.rpm ?? 0} RPM
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <p className="secondary">
-        Whatever the curve says, the fan runs at full speed when the processor reaches{' '}
-        {limits.full_speed_celsius} °C.
-      </p>
-      {action.error !== null && <ErrorNotice error={action.error} />}
-      <div className="row">
-        <button type="submit" className="primary" aria-disabled={action.isBusy}>
-          {saveNames[plan.control]}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            show(toDraft(state.default_curve));
-          }}
-        >
-          Back to default
-        </button>
-        {plan.control === 'curve' && (
-          <button
-            type="button"
-            aria-disabled={action.isBusy}
-            onClick={() => {
-              apply({ ...plan, control: 'firmware' }, 'The firmware controls the fan');
-            }}
-          >
-            Use firmware control
-          </button>
-        )}
-        <span role="status">{action.message}</span>
-      </div>
-    </form>
+    <Section title="Fan curve">
+      <CardPanel>
+        <form className="flex flex-col gap-4" onSubmit={save} aria-label="Fan curve">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <LineName line="curve-own">Your curve</LineName>
+            {state.firmware_curve !== null && (
+              <LineName line="curve-firmware">Firmware curve</LineName>
+            )}
+          </div>
+          <div className="curve-editor">
+            <CurveChart
+              curve={drawn}
+              firmwareCurve={state.firmware_curve}
+              averageCelsius={state.average_celsius}
+              onMove={(index, target) => {
+                show(toDraft(movePoint(drawn, index, target, limits)));
+              }}
+            />
+            <div className="overflow-hidden rounded-xl border [&_thead_th]:border-t-0">
+              <Table>
+                <caption className="visually-hidden">Points of the curve</caption>
+                <thead>
+                  <tr>
+                    <TableHead>Averaged temperature</TableHead>
+                    <TableHead>Fan speed</TableHead>
+                  </tr>
+                </thead>
+                <tbody>
+                  {draft.map((point, index) => (
+                    <TableRow key={index}>
+                      <TableCell>
+                        <span className="unit-field">
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            aria-label={`Temperature of point ${String(index + 1)} in °C`}
+                            min={limits.min_celsius}
+                            max={limits.max_celsius}
+                            required
+                            value={point.celsius}
+                            onChange={(event) => {
+                              type(index, 'celsius', event.target.value);
+                            }}
+                          />
+                          <span aria-hidden="true">°C</span>
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <span className="unit-field">
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            aria-label={`Fan speed of point ${String(index + 1)} in %`}
+                            min={limits.min_percent}
+                            max={100}
+                            required
+                            value={point.percent}
+                            onChange={(event) => {
+                              type(index, 'percent', event.target.value);
+                            }}
+                          />
+                          <span aria-hidden="true">%</span>
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </tbody>
+              </Table>
+            </div>
+          </div>
+          {choices.length > 1 && (
+            <label className="max-w-80">
+              Fan that cools the processor
+              <select
+                required
+                value={fanId ?? ''}
+                onChange={(event) => {
+                  setChosenFan(event.target.value);
+                  action.clear();
+                }}
+              >
+                {fanId === null && <option value="">Choose a fan</option>}
+                {choices.map((fan) => (
+                  <option key={fan.id} value={fan.id}>
+                    {fan.name}, {fan.rpm ?? 0} RPM
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <p className="text-sm text-muted-foreground">
+            Whatever the curve says, the fan runs at full speed when the processor reaches{' '}
+            {limits.full_speed_celsius} °C.
+          </p>
+          {action.error !== null && <ErrorNotice error={action.error} />}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" variant="default" aria-disabled={action.isBusy}>
+              {saveNames[plan.control]}
+            </Button>
+            <Button
+              onClick={() => {
+                show(toDraft(state.default_curve));
+              }}
+            >
+              Back to default
+            </Button>
+            {plan.control === 'curve' && (
+              <Button
+                aria-disabled={action.isBusy}
+                onClick={() => {
+                  apply({ ...plan, control: 'firmware' }, 'The firmware controls the fan');
+                }}
+              >
+                Use firmware control
+              </Button>
+            )}
+            <span role="status">{action.message}</span>
+          </div>
+        </form>
+      </CardPanel>
+    </Section>
   );
 }

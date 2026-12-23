@@ -1,5 +1,3 @@
-import './services.css';
-
 import { Cog } from 'lucide-react';
 
 import type { Area } from '../area';

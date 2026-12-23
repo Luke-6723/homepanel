@@ -23,41 +23,41 @@ export function VolumeTable({ volumes }: { volumes: Volume[] }): ReactNode {
   return (
     <Card className="overflow-hidden">
       <Table>
-      <thead>
-        <tr>
-          <TableHead>Volume</TableHead>
-          <TableHead>Used by</TableHead>
-          <TableHead className="w-16">
+        <thead>
+          <tr>
+            <TableHead>Volume</TableHead>
+            <TableHead>Used by</TableHead>
+            <TableHead className="w-16">
               <span className="visually-hidden">Actions</span>
             </TableHead>
-        </tr>
-      </thead>
-      <tbody>
-        {volumes.map(({ name, stack, used_by: users }) => (
-          <TableRow key={name}>
-            <TableRowHead>
-              {name}
-              {stack !== null && <span className="block font-normal text-muted-foreground">Stack {stack}</span>}
-            </TableRowHead>
-            <TableCell>{usedBy(users)}</TableCell>
-            <TableCell className="text-right">
-              {users.length === 0 && (
-                <RowRemoval
-                  kind="volume"
-                  name={name}
-                  needsTyping
-                  onConfirm={(typed) => removeVolume(name, typed)}
-                >
-                  <p>
-                    Everything stored in the volume <strong>{name}</strong> will be lost. This
-                    cannot be undone.
-                  </p>
-                </RowRemoval>
-              )}
-            </TableCell>
-          </TableRow>
-        ))}
-      </tbody>
+          </tr>
+        </thead>
+        <tbody>
+          {volumes.map(({ name, stack, used_by: users }) => (
+            <TableRow key={name}>
+              <TableRowHead>
+                {name}
+                {stack !== null && <span className="block font-normal text-muted-foreground">Stack {stack}</span>}
+              </TableRowHead>
+              <TableCell>{usedBy(users)}</TableCell>
+              <TableCell className="text-right">
+                {users.length === 0 && (
+                  <RowRemoval
+                    kind="volume"
+                    name={name}
+                    needsTyping
+                    onConfirm={(typed) => removeVolume(name, typed)}
+                  >
+                    <p>
+                      Everything stored in the volume <strong>{name}</strong> will be lost. This
+                      cannot be undone.
+                    </p>
+                  </RowRemoval>
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+        </tbody>
       </Table>
     </Card>
   );

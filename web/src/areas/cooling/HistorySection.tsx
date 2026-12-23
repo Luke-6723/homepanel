@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ResourceView } from '../../components/ResourceView';
+import { Section } from '../../components/Section';
+import { CardPanel } from '../../components/ui/card';
 import type { LoadOptions } from '../../lib/api';
 import { useResource } from '../../lib/useResource';
 import { rangesFor } from '../overview/readings';
@@ -45,10 +47,10 @@ export function HistorySection({ hasFan }: { hasFan: boolean }): ReactNode {
   const periods = periodsFor(history.data?.retention_days ?? DEFAULT_RETENTION_DAYS);
 
   return (
-    <section className="cooling-section" aria-labelledby="cooling-history-heading">
-      <div className="section-head">
-        <h2 id="cooling-history-heading">Temperature and fan speed</h2>
-        <label className="period">
+    <Section
+      title="Temperature and fan speed"
+      action={
+        <label className="flex-row items-center gap-2.5">
           Period
           <select
             value={range}
@@ -64,19 +66,22 @@ export function HistorySection({ hasFan }: { hasFan: boolean }): ReactNode {
             ))}
           </select>
         </label>
-      </div>
-      <ResourceView resource={history}>
-        {(loaded) => (
-          <>
-            {loaded.points.length === 0 && (
-              <p>There is no history for this period yet. The first minute appears shortly.</p>
-            )}
-            {loaded.points.length > 0 && (
-              <Timeline history={loaded} readingName={readingNameFor(range)} hasFan={hasFan} />
-            )}
-          </>
-        )}
-      </ResourceView>
-    </section>
+      }
+    >
+      <CardPanel className="flex flex-col gap-3">
+        <ResourceView resource={history}>
+          {(loaded) => (
+            <>
+              {loaded.points.length === 0 && (
+                <p>There is no history for this period yet. The first minute appears shortly.</p>
+              )}
+              {loaded.points.length > 0 && (
+                <Timeline history={loaded} readingName={readingNameFor(range)} hasFan={hasFan} />
+              )}
+            </>
+          )}
+        </ResourceView>
+      </CardPanel>
+    </Section>
   );
 }

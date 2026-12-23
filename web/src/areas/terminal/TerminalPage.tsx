@@ -1,8 +1,10 @@
+import { ClipboardPaste, Copy, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { PageTitle } from '../../components/PageTitle';
+import { Button } from '../../components/ui/button';
 import { ApiError, toApiError } from '../../lib/api';
 import { KeyBar } from './KeyBar';
 import { TerminalConnection } from './connection';
@@ -144,45 +146,48 @@ export function TerminalPage(): ReactNode {
       {error !== null && <ErrorNotice error={error} />}
       {problem !== null && <ErrorNotice error={problem} />}
       <section className="terminal-area" aria-label="Terminal" ref={area}>
-        <div className="row terminal-actions">
+        <div className="terminal-actions flex flex-wrap items-center gap-2">
           {status === 'taken' && (
-            <button
-              type="button"
-              className="primary"
+            <Button
+              size="sm"
+              variant="default"
               onClick={() => {
                 parts?.connection.resume();
               }}
             >
               Use it here
-            </button>
+            </Button>
           )}
           {!isUsable && status !== 'connecting' && (
-            <button type="button" ref={firstButton} onClick={open}>
+            <Button size="sm" ref={firstButton} onClick={open}>
               Open a new terminal
-            </button>
+            </Button>
           )}
           {isUsable && parts !== null && (
             <>
-              <button
-                type="button"
+              <Button
+              size="sm"
                 ref={firstButton}
                 onClick={() => {
                   copy(parts.screen);
                 }}
               >
+                <Copy />
                 Copy
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+              size="sm"
                 onClick={() => {
                   paste(parts.screen);
                 }}
               >
+                <ClipboardPaste />
                 Paste
-              </button>
-              <button type="button" onClick={close}>
+              </Button>
+              <Button size="sm" onClick={close}>
+                <X />
                 Close terminal
-              </button>
+              </Button>
             </>
           )}
           <label className="choice">
@@ -194,7 +199,7 @@ export function TerminalPage(): ReactNode {
             />
             Screen reader mode
           </label>
-          <span role="status" className="secondary">
+          <span role="status" className="text-sm text-muted-foreground">
             {message}
           </span>
         </div>
@@ -204,7 +209,7 @@ export function TerminalPage(): ReactNode {
           isControlHeld={isControlHeld}
           onControl={toggleControl}
         />
-        <p className="secondary terminal-hint">
+        <p className="terminal-hint text-sm text-muted-foreground">
           Ctrl+Shift+C copies, Ctrl+Shift+V pastes. Ctrl+Shift+Up leaves the terminal with the
           keyboard. Without a selection, Copy takes the whole screen.
         </p>

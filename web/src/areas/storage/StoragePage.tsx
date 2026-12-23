@@ -6,6 +6,7 @@ import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
 import { Card } from '../../components/ui/card';
 import { ViewTabs } from '../../components/ViewTabs';
+import { Notice } from '../../components/Notice';
 import type { LoadOptions } from '../../lib/api';
 import { useResource } from '../../lib/useResource';
 import { NotFoundPage } from '../../pages/NotFoundPage';
@@ -30,17 +31,14 @@ function refreshFor(overview: Overview): number {
 
 function DegradedRaids({ raids }: { raids: Overview['degraded_raids'] }): ReactNode {
   return (
-    <div className="notice" role="alert">
-      <div className="notice-text">
-        <strong>A RAID is not complete</strong>
-        {raids.map((raid) => (
-          <p key={raid.name}>
-            {raid.name} ({raid.level}): {raid.missing_disks} missing or not in sync yet. Replace the
-            failed disk before another one fails.
-          </p>
-        ))}
-      </div>
-    </div>
+    <Notice variant="error" role="alert" title="A RAID is not complete">
+      {raids.map((raid) => (
+        <p key={raid.name}>
+          {raid.name} ({raid.level}): {raid.missing_disks} missing or not in sync yet. Replace the
+          failed disk before another one fails.
+        </p>
+      ))}
+    </Notice>
   );
 }
 

@@ -11,7 +11,7 @@ export function TerminalArea(): ReactNode {
   return (
     <Suspense
       fallback={
-        <p role="status" className="secondary">
+        <p role="status" className="text-sm text-muted-foreground">
           Loading
         </p>
       }

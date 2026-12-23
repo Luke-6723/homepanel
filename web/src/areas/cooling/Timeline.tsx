@@ -3,6 +3,7 @@ import type { PointerEvent, ReactNode } from 'react';
 
 import { formatCelsius, formatPointTime, roundUp } from '../overview/readings';
 import type { CoolingHistory, CoolingPoint } from './api';
+import { Table, TableCell, TableHead, TableRow } from '../../components/ui/table';
 
 const WIDTH = 1000;
 const HEIGHT = 100;
@@ -152,27 +153,27 @@ interface TimelineProps {
 
 function ValueTable({ history, readingName, hasFan }: TimelineProps): ReactNode {
   return (
-    <table>
+    <Table>
       <caption className="visually-hidden">Temperature and fan speed, newest first</caption>
       <thead>
         <tr>
-          <th scope="col">From</th>
-          <th scope="col">{readingName}</th>
-          <th scope="col">Averaged</th>
-          {hasFan && <th scope="col">Fan</th>}
+          <TableHead>From</TableHead>
+          <TableHead>{readingName}</TableHead>
+          <TableHead>Averaged</TableHead>
+          {hasFan && <TableHead>Fan</TableHead>}
         </tr>
       </thead>
       <tbody>
         {history.points.toReversed().map((point) => (
-          <tr key={point.at}>
-            <td>{timeText(point.at, history)}</td>
-            <td>{valueText(point.highest_celsius, formatCelsius)}</td>
-            <td>{valueText(point.average_celsius, formatCelsius)}</td>
-            {hasFan && <td>{valueText(point.rpm, formatRpm)}</td>}
-          </tr>
+          <TableRow key={point.at}>
+            <TableCell>{timeText(point.at, history)}</TableCell>
+            <TableCell>{valueText(point.highest_celsius, formatCelsius)}</TableCell>
+            <TableCell>{valueText(point.average_celsius, formatCelsius)}</TableCell>
+            {hasFan && <TableCell>{valueText(point.rpm, formatRpm)}</TableCell>}
+          </TableRow>
         ))}
       </tbody>
-    </table>
+    </Table>
   );
 }
 

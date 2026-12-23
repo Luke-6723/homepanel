@@ -93,7 +93,7 @@ export function RetentionForm(): ReactNode {
 
   return (
     <ResourceView resource={retention}>
-        {(loaded) => <RetentionFields firstDays={loaded.days} />}
-      </ResourceView>
+      {(loaded) => <RetentionFields firstDays={loaded.days} />}
+    </ResourceView>
   );
 }

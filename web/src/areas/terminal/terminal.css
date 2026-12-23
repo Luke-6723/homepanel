@@ -24,8 +24,8 @@
   min-height: 0;
   padding: 8px;
   overflow: hidden;
-  border: 1px solid var(--control-border);
-  border-radius: 6px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-xl);
 }
 
 .terminal-screen:focus-within {
@@ -38,7 +38,7 @@
 }
 
 .terminal-screen .xterm .xterm-scrollable-element > .scrollbar > .slider {
-  background: var(--control-border);
+  background: var(--input);
 }
 
 .terminal-keys {

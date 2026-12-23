@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { Notice } from '../../components/Notice';
 import type { Preparation } from './api';
 
 const steps: Record<Preparation['step'], string> = {
@@ -31,23 +32,23 @@ function doneText(preparation: Preparation): string {
 export function PreparationNotice({ preparation }: { preparation: Preparation }): ReactNode {
   if (preparation.error !== null) {
     return (
-      <div className="notice" role="alert">
-        <div className="notice-text">
-          <strong>
-            {preparation.is_interrupted && `Preparing ${preparation.disk} was interrupted`}
-            {!preparation.is_interrupted && `Preparing ${preparation.disk} failed`}
-          </strong>
-          <p>{failures[preparation.step]}</p>
-          <pre>{preparation.error}</pre>
-        </div>
-      </div>
+      <Notice variant="error" role="alert">
+        <p className="font-semibold">
+          {preparation.is_interrupted && `Preparing ${preparation.disk} was interrupted`}
+          {!preparation.is_interrupted && `Preparing ${preparation.disk} failed`}
+        </p>
+        <p>{failures[preparation.step]}</p>
+        <pre>{preparation.error}</pre>
+      </Notice>
     );
   }
 
   return (
-    <p className="panel" role="status">
-      {preparation.is_finished && doneText(preparation)}
-      {!preparation.is_finished && `Preparing ${preparation.disk}: ${steps[preparation.step]}.`}
-    </p>
+    <Notice variant="info">
+      <p role="status">
+        {preparation.is_finished && doneText(preparation)}
+        {!preparation.is_finished && `Preparing ${preparation.disk}: ${steps[preparation.step]}.`}
+      </p>
+    </Notice>
   );
 }

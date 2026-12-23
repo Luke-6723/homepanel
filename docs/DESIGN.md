@@ -1,61 +1,51 @@
 # Interface design
 
-Direction: a sidebar layout, dark by default. A light theme is available in
+Direction: a sidebar beside cards, dark by default. A light theme is available in
 Settings.
+
+The base components are copied from [coss ui](https://coss.com/ui) (MIT) into
+`web/src/components/ui`, built on Base UI and Tailwind CSS. Change them there; they
+are not a dependency that updates itself.
 
 ## Layout
 
-- Desktop: a 232px sidebar lists every area. The current area is filled with the
-  primary colour. A count beside Overview shows open problems.
+- Desktop: the sidebar lists every area in groups. The current area has a tinted
+  background. A count beside Overview shows open problems.
 - Up to 760px wide: the sidebar becomes a bottom bar with Home, Storage, Docker,
   Shell and More. More opens the remaining areas.
-- Overview order: problems with an action each, live readings, disks and pool
-  settings, Docker stacks.
-- The page title states the situation, for example "3 things need attention".
+- The page title names the area. The line below it states the situation, for
+  example "3 things need attention".
 - Settings for a thing sit beside that thing, not only under Settings.
-- Lists of records are tables with ruled rows. Panels are used for forms only.
 
-## Type
+## Parts of a page
 
-Inter for text (15px, 16px in phone controls), Space Grotesk 600 for headings and
-500 for large readings. Both are bundled with the panel, never loaded from
-another site. Nothing is smaller than 13px.
+Shared parts are in `web/src/components`. Use them before writing new markup.
 
-## Dark theme
-
-| Use | Colour |
+| Need | Part |
 |---|---|
-| Page | `#17181b` |
-| Sidebar and forms | `#212327` |
-| Button and field | `#24262b`, border `#7d828e` |
-| Text | `#eceef2` |
-| Secondary text | `#adb2be` |
-| Sidebar links | `#d3d6dd` |
-| Row lines | `#3a3d45` |
-| Primary action and current area | `#3557d6` with white text |
-| Links | `#9db4ff` |
-| Usage bar | `#8aa5ff` on `#3d4048` |
-| Focus outline | `#b9c8ff`, 3px, 2px offset |
-| Failed | `#ffd0c5` on `#5a2018` |
-| Warning | `#ffe08a` on `#4b3a0c` |
+| A part of a page | `Section`: a card with a title, a description and its main action |
+| Records | `Table` in a card, reaching the card's edges |
+| Actions on one record | The "..." menu of its row, `ActionMenu` |
+| A form that adds or edits a record | `FormDialog` |
+| A form that is always there | `FormCard` |
+| A question before something is lost | `ConfirmDialog` |
+| A state, for example Running | `Badge`, always with a word |
+| An empty list | `EmptyState` |
+| A situation that needs attention | `Notice` |
+| An action that failed | `ErrorNotice`, beside the action |
 
-## Light theme
+One primary button per section. A dialog gives the focus back to the button that
+opened it. When that button is gone, the section's heading takes the focus.
 
-| Use | Colour |
-|---|---|
-| Page | `#ffffff` |
-| Sidebar and forms | `#eef0f5` |
-| Button and field | `#ffffff`, border `#767d8c` |
-| Text | `#14161c` |
-| Secondary text | `#474e5c` |
-| Sidebar links | `#2b303c` |
-| Row lines | `#d5d9e2` |
-| Primary action, current area, links, usage bar, focus | `#1d3fbb` |
-| Usage bar track | `#dde1ea` |
-| Failed | `#8a1f0b` on `#fbe3dd` |
-| Warning | `#694700` on `#fdf0c8` |
+## Style
 
-## Controls
-
-40px high on desktop, 44px on phones, 6px corners. One primary button per
-section. Every status has a word, not only a colour.
+- Text is Inter, 15px, bundled with the panel and never loaded from another site.
+  Fields use 16px on phones, so that the browser does not zoom in. Table headings,
+  badges and other small labels are 12px. Logs and commands use a monospace font.
+- Buttons and fields are 36px high, small buttons in rows are lower. Fields are
+  44px high on phones.
+- Colours, corners and heights are variables at the top of `web/src/styles.css`,
+  for both themes. Components use the variables, never a colour of their own.
+- `web/src/elements.css` styles plain text, links and form fields. An area has its
+  own stylesheet only for what the utilities cannot do, such as charts.
+- No inline `<style>` elements: the content security policy blocks them.

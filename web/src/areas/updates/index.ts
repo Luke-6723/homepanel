@@ -1,5 +1,3 @@
-import './updates.css';
-
 import { PackageCheck } from 'lucide-react';
 
 import type { Area } from '../area';

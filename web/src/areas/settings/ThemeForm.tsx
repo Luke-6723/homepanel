@@ -59,23 +59,23 @@ export function ThemeForm({ savedTheme }: { savedTheme: Theme }): ReactNode {
   return (
     <Section title="Theme">
       <CardPanel className="flex flex-col gap-3">
-      <div role="radiogroup" aria-label="Theme">
-        {themes.map((option) => (
-          <label key={option.value} className="choice">
-            <input
-              type="radio"
-              name="theme"
-              value={option.value}
-              checked={theme === option.value}
-              onChange={() => {
-                choose(option.value);
-              }}
-            />
-            {option.name}
-          </label>
-        ))}
-      </div>
-      {error !== null && <ErrorNotice error={error} />}
+        <div role="radiogroup" aria-label="Theme">
+          {themes.map((option) => (
+            <label key={option.value} className="choice">
+              <input
+                type="radio"
+                name="theme"
+                value={option.value}
+                checked={theme === option.value}
+                onChange={() => {
+                  choose(option.value);
+                }}
+              />
+              {option.name}
+            </label>
+          ))}
+        </div>
+        {error !== null && <ErrorNotice error={error} />}
       </CardPanel>
     </Section>
   );

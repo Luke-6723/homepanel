@@ -1,9 +1,13 @@
+import { CircleCheck, SearchX } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
+import { Table, TableHead } from '../../components/ui/table';
+import { EmptyState } from '../../components/EmptyState';
+import { Card } from '../../components/ui/card';
 import { countOf } from '../../lib/format';
 import { useLive } from '../../lib/useLive';
 import { UnitRow } from './UnitRow';
@@ -49,48 +53,58 @@ function UnitTable({ units, filter }: { units: Unit[]; filter: Filter }): ReactN
   const shown = units.filter((unit) => matches(unit, filter));
 
   if (shown.length === 0 && filter.isFailedOnly && filter.text === '') {
-    return <p>Nothing has failed.</p>;
+    return (
+      <Card>
+        <EmptyState Icon={CircleCheck}>Nothing has failed.</EmptyState>
+      </Card>
+    );
   }
   if (shown.length === 0) {
-    return <p>Nothing matches. Try another word or type.</p>;
+    return (
+      <Card>
+        <EmptyState Icon={SearchX}>Nothing matches. Try another word or type.</EmptyState>
+      </Card>
+    );
   }
 
   return (
     <>
-      <p className="secondary" role="status">
+      <p className="text-sm text-muted-foreground" role="status">
         {countOf(shown.length, 'unit', 'units')}
       </p>
-      <table className="units">
-        <caption className="visually-hidden">Units of the service manager</caption>
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col" className="unit-state">
-              State
-            </th>
-            <th scope="col" className="unit-startup">
-              Starts with the server
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((unit) => (
-            <UnitRow
-              key={unit.name}
-              unit={unit}
-              isOpen={unit.name === openUnit}
-              onToggle={() => {
-                setOpenUnit((current) => {
-                  if (current === unit.name) {
-                    return null;
-                  }
-                  return unit.name;
-                });
-              }}
-            />
-          ))}
-        </tbody>
-      </table>
+      <Card className="overflow-hidden">
+        <Table className="table-fixed">
+          <caption className="visually-hidden">Units of the service manager</caption>
+          <thead>
+            <tr>
+              <TableHead>Name</TableHead>
+              <TableHead className="w-28 max-sm:w-26">
+                State
+              </TableHead>
+              <TableHead className="w-48 max-sm:hidden">
+                Starts with the server
+              </TableHead>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((unit) => (
+              <UnitRow
+                key={unit.name}
+                unit={unit}
+                isOpen={unit.name === openUnit}
+                onToggle={() => {
+                  setOpenUnit((current) => {
+                    if (current === unit.name) {
+                      return null;
+                    }
+                    return unit.name;
+                  });
+                }}
+              />
+            ))}
+          </tbody>
+        </Table>
+      </Card>
     </>
   );
 }
@@ -111,8 +125,8 @@ export function ServicesPage(): ReactNode {
   return (
     <>
       <PageTitle area="Services">{titleFor(units.data)}</PageTitle>
-      <search className="filters">
-        <label className="filter-text">
+      <search className="flex flex-wrap items-end gap-3">
+        <label className="flex-[1_1_220px]">
           Search
           <input
             type="search"

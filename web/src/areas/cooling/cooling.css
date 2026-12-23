@@ -1,9 +1,3 @@
-.cooling-section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .chart.timeline h3 {
   margin: 12px 0 14px;
 }
@@ -13,7 +7,7 @@
 }
 
 .chart .line-reading {
-  stroke: var(--secondary);
+  stroke: var(--muted-foreground);
   stroke-width: 1px;
 }
 
@@ -34,7 +28,7 @@
 }
 
 .curve-grid {
-  stroke: var(--row-line);
+  stroke: var(--border);
 }
 
 .curve-own {
@@ -44,22 +38,22 @@
 }
 
 .curve-firmware {
-  stroke: var(--text);
+  stroke: var(--foreground);
   stroke-dasharray: 5 4;
   stroke-width: 2px;
 }
 
 .curve-now {
-  stroke: var(--control-border);
+  stroke: var(--input);
 }
 
 .curve-now-point {
-  fill: var(--text);
+  fill: var(--foreground);
 }
 
 .curve-point {
   fill: var(--usage);
-  stroke: var(--page);
+  stroke: var(--card);
   stroke-width: 3px;
 }
 
@@ -77,10 +71,6 @@
 
 .unit-field input {
   width: 84px;
-}
-
-.fan-choice {
-  max-width: 320px;
 }
 
 @media (max-width: 960px) {

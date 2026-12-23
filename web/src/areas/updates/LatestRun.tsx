@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react';
 
 import { Time } from '../../components/Time';
+import { Section } from '../../components/Section';
+import { Badge } from '../../components/ui/badge';
+import type { BadgeVariant } from '../../components/ui/badge';
+import { CardPanel } from '../../components/ui/card';
 import type { Run } from './api';
 import { softwareNames } from './api';
 import { RunOutput } from './RunOutput';
@@ -12,11 +16,11 @@ const stateNames: Record<Run['state'], string> = {
   interrupted: 'Stopped early',
 };
 
-const stateClasses: Record<Run['state'], string> = {
-  running: 'tag',
-  succeeded: 'tag',
-  failed: 'tag failed',
-  interrupted: 'tag failed',
+const stateVariants: Record<Run['state'], BadgeVariant> = {
+  running: 'neutral',
+  succeeded: 'success',
+  failed: 'error',
+  interrupted: 'error',
 };
 
 function describeWork(work: Run['work']): string {
@@ -32,36 +36,40 @@ function describeWork(work: Run['work']): string {
 
 export function LatestRun({ run }: { run: Run }): ReactNode {
   return (
-    <section className="stack">
-      <h2>Latest installation</h2>
-      <p className="row">
-        <span className={stateClasses[run.state]} role="status">
-          {stateNames[run.state]}
-        </span>
-        <span>{describeWork(run.work)}</span>
-        <span className="secondary">
-          Started <Time at={run.started_at} />
-        </span>
-      </p>
-      {run.state === 'running' && (
-        <p className="secondary">
-          You can close this page. The installation goes on, and the output stays here.
+    <Section title="Latest installation">
+      <CardPanel className="flex flex-col gap-3 text-sm">
+        <p className="flex flex-wrap items-center gap-3">
+          <Badge variant={stateVariants[run.state]} role="status">
+            {stateNames[run.state]}
+          </Badge>
+          <span>{describeWork(run.work)}</span>
+          <span className="text-sm text-muted-foreground">
+            Started <Time at={run.started_at} />
+          </span>
         </p>
-      )}
-      {run.state === 'interrupted' && (
-        <p>It stopped before it was done. Install the updates again to finish it.</p>
-      )}
-      {run.kept_files.length > 0 && (
-        <div>
-          <p>These settings files were changed on this server, so your version was kept. The new version is beside it:</p>
-          <ul>
-            {run.kept_files.map((file) => (
-              <li key={file}>{file}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <RunOutput run={run} />
-    </section>
+        {run.state === 'running' && (
+          <p className="text-sm text-muted-foreground">
+            You can close this page. The installation goes on, and the output stays here.
+          </p>
+        )}
+        {run.state === 'interrupted' && (
+          <p>It stopped before it was done. Install the updates again to finish it.</p>
+        )}
+        {run.kept_files.length > 0 && (
+          <div>
+            <p>
+              These settings files were changed on this server, so your version was kept. The new
+              version is beside it:
+            </p>
+            <ul className="mt-1 list-disc pl-5 wrap-anywhere">
+              {run.kept_files.map((file) => (
+                <li key={file}>{file}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <RunOutput run={run} />
+      </CardPanel>
+    </Section>
   );
 }

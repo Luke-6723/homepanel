@@ -1,7 +1,10 @@
+import { RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { Button } from '../../components/ui/button';
+import { Notice } from '../../components/Notice';
 import { restartServer } from './api';
 
 interface RestartNoticeProps {
@@ -19,24 +22,31 @@ export function RestartNotice({ packages, isInstalling }: RestartNoticeProps): R
   };
 
   return (
-    <div className="notice warning-notice">
-      <div className="notice-text">
-        <strong>The server needs a restart to finish an update</strong>
-        {packages.length > 0 && <p>Needed by {packages.join(', ')}.</p>}
+    <>
+      <Notice
+        title="The server needs a restart to finish an update"
+        action={
+          !isRestarting &&
+          !isInstalling && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setIsAsking(true);
+              }}
+            >
+              <RotateCw />
+              Restart server
+            </Button>
+          )
+        }
+      >
+        {packages.length > 0 && (
+          <p className="text-muted-foreground">Needed by {packages.join(', ')}.</p>
+        )}
         <p role="status">
           {isRestarting && 'The server is restarting. This page connects again by itself.'}
         </p>
-      </div>
-      {!isRestarting && !isInstalling && (
-        <button
-          type="button"
-          onClick={() => {
-            setIsAsking(true);
-          }}
-        >
-          Restart server
-        </button>
-      )}
+      </Notice>
       {isAsking && (
         <ConfirmDialog
           title="Restart the server?"
@@ -52,6 +62,6 @@ export function RestartNotice({ packages, isInstalling }: RestartNoticeProps): R
           </p>
         </ConfirmDialog>
       )}
-    </div>
+    </>
   );
 }

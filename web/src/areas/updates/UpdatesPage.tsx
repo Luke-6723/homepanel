@@ -1,3 +1,4 @@
+import { PackageCheck, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -5,6 +6,10 @@ import { ErrorNotice } from '../../components/ErrorNotice';
 import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
 import { Time } from '../../components/Time';
+import { Button } from '../../components/ui/button';
+import { EmptyState } from '../../components/EmptyState';
+import { Section } from '../../components/Section';
+import { CardPanel } from '../../components/ui/card';
 import { toApiError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
 import { countOf } from '../../lib/format';
@@ -41,7 +46,7 @@ function titleFor(overview: UpdatesOverview | null, isInstalling: boolean): stri
   return 'Everything is up to date';
 }
 
-interface InstallButtonsProps {
+interface PackagesProps {
   overview: UpdatesOverview;
   isInstalling: boolean;
   onChanged: () => void;
@@ -55,14 +60,14 @@ const actions: Record<Action, () => Promise<void>> = {
   refresh: refreshLists,
 };
 
-function InstallButtons({ overview, isInstalling, onChanged }: InstallButtonsProps): ReactNode {
+function Packages({ overview, isInstalling, onChanged }: PackagesProps): ReactNode {
   const [busyWith, setBusyWith] = useState<Action | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const isBusy = isInstalling || busyWith !== null;
   const hasSecurity = overview.packages.some((entry) => entry.is_security);
-  let installAllClass = 'primary';
+  let installAllVariant: 'default' | 'outline' = 'default';
   if (hasSecurity) {
-    installAllClass = '';
+    installAllVariant = 'outline';
   }
 
   const start = (action: Action): void => {
@@ -83,42 +88,10 @@ function InstallButtons({ overview, isInstalling, onChanged }: InstallButtonsPro
   };
 
   return (
-    <>
-      <div className="row">
-        {hasSecurity && (
-          <button
-            type="button"
-            className="primary"
-            aria-disabled={isBusy}
-            onClick={() => {
-              start('security');
-            }}
-          >
-            Install security updates
-          </button>
-        )}
-        {overview.packages.length > 0 && (
-          <button
-            type="button"
-            className={installAllClass}
-            aria-disabled={isBusy}
-            onClick={() => {
-              start('all');
-            }}
-          >
-            Install all updates
-          </button>
-        )}
-        <button
-          type="button"
-          aria-disabled={isBusy}
-          onClick={() => {
-            start('refresh');
-          }}
-        >
-          Check for updates
-        </button>
-        <span role="status" className="secondary">
+    <Section
+      title="Packages"
+      description={
+        <span role="status">
           {busyWith === 'refresh' && 'Checking'}
           {busyWith !== 'refresh' && overview.checked_at !== null && (
             <>
@@ -126,9 +99,67 @@ function InstallButtons({ overview, isInstalling, onChanged }: InstallButtonsPro
             </>
           )}
         </span>
-      </div>
-      {error !== null && <ErrorNotice error={error} />}
-    </>
+      }
+      action={
+        <>
+          <Button
+            aria-disabled={isBusy}
+            onClick={() => {
+              start('refresh');
+            }}
+          >
+            <RefreshCw />
+            Check for updates
+          </Button>
+          {overview.packages.length > 0 && (
+            <Button
+              variant={installAllVariant}
+              aria-disabled={isBusy}
+              onClick={() => {
+                start('all');
+              }}
+            >
+              Install all updates
+            </Button>
+          )}
+          {hasSecurity && (
+            <Button
+              variant="default"
+              aria-disabled={isBusy}
+              onClick={() => {
+                start('security');
+              }}
+            >
+              Install security updates
+            </Button>
+          )}
+        </>
+      }
+    >
+      {error !== null && (
+        <CardPanel>
+          <ErrorNotice error={error} />
+        </CardPanel>
+      )}
+      {overview.packages.length === 0 && (
+        <EmptyState Icon={PackageCheck}>There is nothing to install.</EmptyState>
+      )}
+      {overview.packages.length > 0 && (
+        <>
+          <p className="px-5 pb-4 text-sm text-muted-foreground">
+            Services that use an updated package restart. Docker is only restarted when Docker
+            itself is updated.
+          </p>
+          <PackageTable packages={overview.packages} />
+        </>
+      )}
+      {overview.held_back.length > 0 && (
+        <p className="border-t px-5 py-4 text-sm text-muted-foreground">
+          Not installed now, because they are held or Ubuntu releases them step by step:{' '}
+          {overview.held_back.join(', ')}.
+        </p>
+      )}
+    </Section>
   );
 }
 
@@ -156,22 +187,7 @@ export function UpdatesPage(): ReactNode {
             {overview.reboot !== null && (
               <RestartNotice packages={overview.reboot.packages} isInstalling={isInstalling} />
             )}
-            <InstallButtons overview={overview} isInstalling={isInstalling} onChanged={reload} />
-            {overview.packages.length > 0 && (
-              <>
-                <p className="secondary">
-                  Services that use an updated package restart. Docker is only restarted when Docker
-                  itself is updated.
-                </p>
-                <PackageTable packages={overview.packages} />
-              </>
-            )}
-            {overview.held_back.length > 0 && (
-              <p className="secondary">
-                Not installed now, because they are held or Ubuntu releases them step by step:{' '}
-                {overview.held_back.join(', ')}.
-              </p>
-            )}
+            <Packages overview={overview} isInstalling={isInstalling} onChanged={reload} />
           </>
         )}
       </ResourceView>

@@ -1,8 +1,10 @@
+import { Search } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode, SubmitEvent } from 'react';
 
 import { periods, priorityChoices } from './filter';
 import type { Filter } from './filter';
+import { Button } from '../../components/ui/button';
 
 interface FieldProps {
   name: string;
@@ -67,7 +69,9 @@ export function LogFilterForm({ applied, onApply }: LogFilterFormProps): ReactNo
   };
 
   return (
-    <form className="log-filter" role="search" onSubmit={submit}>
+    <form
+      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] items-end gap-3"
+      role="search" onSubmit={submit}>
       <label>
         Unit
         <input
@@ -127,9 +131,10 @@ export function LogFilterForm({ applied, onApply }: LogFilterFormProps): ReactNo
           }}
         />
       </label>
-      <button type="submit" className="primary">
+      <Button type="submit" variant="default">
+        <Search />
         Show
-      </button>
+      </Button>
     </form>
   );
 }

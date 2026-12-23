@@ -34,12 +34,12 @@ export function RouterSteps({ setup, serverAddress }: RouterStepsProps): ReactNo
   return (
     <Section title="Router" description="What must reach this server from the internet.">
       <CardPanel className="flex flex-col gap-3 text-sm">
-      <p>
-        On your router, forward <strong>UDP port {port}</strong> to{' '}
-        <strong>{serverAddress ?? 'this server'}</strong>, port {port}.
-      </p>
-      <ContactStatus setup={setup} />
-    </CardPanel>
+        <p>
+          On your router, forward <strong>UDP port {port}</strong> to{' '}
+          <strong>{serverAddress ?? 'this server'}</strong>, port {port}.
+        </p>
+        <ContactStatus setup={setup} />
+      </CardPanel>
     </Section>
   );
 }

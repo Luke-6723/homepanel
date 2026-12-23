@@ -58,21 +58,21 @@ export function ImageTable({ images }: { images: Image[] }): ReactNode {
   return (
     <Card className="overflow-hidden">
       <Table>
-      <thead>
-        <tr>
-          <TableHead>Image</TableHead>
-          <TableHead className="max-sm:hidden">Size</TableHead>
-          <TableHead>Used by</TableHead>
-          <TableHead className="w-16">
+        <thead>
+          <tr>
+            <TableHead>Image</TableHead>
+            <TableHead className="max-sm:hidden">Size</TableHead>
+            <TableHead>Used by</TableHead>
+            <TableHead className="w-16">
               <span className="visually-hidden">Actions</span>
             </TableHead>
-        </tr>
-      </thead>
-      <tbody>
-        {images.map((image) => (
-          <ImageRow key={image.id} image={image} />
-        ))}
-      </tbody>
+          </tr>
+        </thead>
+        <tbody>
+          {images.map((image) => (
+            <ImageRow key={image.id} image={image} />
+          ))}
+        </tbody>
       </Table>
     </Card>
   );

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
+import { Notice } from '../../components/Notice';
 import { useLive } from '../../lib/useLive';
 import { formatCelsius, formatPercent } from '../overview/readings';
 import { stateSchema } from './api';
@@ -26,11 +27,11 @@ function titleFor(state: CoolingState | null): string {
 
 function Value({ name, value, detail }: { name: string; value: string; detail: string }): ReactNode {
   return (
-    <div className="live-value">
-      <dt>{name}</dt>
-      <dd>
-        <span className="large">{value}</span>
-        <span className="secondary line">{detail}</span>
+    <div className="rounded-2xl border bg-card p-4 shadow-sm/5 max-sm:p-3.5">
+      <dt className="text-sm font-medium text-muted-foreground">{name}</dt>
+      <dd className="mt-1.5">
+        <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
+        <span className="block text-sm text-muted-foreground">{detail}</span>
       </dd>
     </div>
   );
@@ -76,18 +77,19 @@ function Situation({ state }: { state: CoolingState }): ReactNode {
   return (
     <>
       {!hasFan && (
-        <p>
-          This server has no fan controller that its kernel supports, or the driver is not loaded.
-          Temperatures are shown all the same.
-        </p>
+        <Notice variant="info">
+          <p>
+            This server has no fan controller that its kernel supports, or the driver is not loaded.
+            Temperatures are shown all the same.
+          </p>
+        </Notice>
       )}
       {hasFan && state.fault !== null && (
-        <p className="cooling-fault">
-          <span className="tag warning">Warning</span> The firmware has the fan, not your curve.{' '}
-          {state.fault}
-        </p>
+        <Notice title="The firmware has the fan, not your curve">
+          <p>{state.fault}</p>
+        </Notice>
       )}
-      <dl className="live-values">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-4 max-sm:gap-3">
         <ProcessorValue state={state} />
         {hasFan && <FanValue state={state} />}
         {hasFan && <ControlValue state={state} />}
@@ -103,7 +105,7 @@ export function CoolingPage(): ReactNode {
   return (
     <>
       <PageTitle area="Cooling">{titleFor(live.data)}</PageTitle>
-      <section className="cooling-section" aria-label="Right now">
+      <section className="flex flex-col gap-4" aria-label="Right now">
         <ResourceView resource={live}>{(state) => <Situation state={state} />}</ResourceView>
       </section>
       <HistorySection hasFan={hasFan} />

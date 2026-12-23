@@ -1,3 +1,4 @@
+import { History } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -5,6 +6,11 @@ import { ErrorNotice } from '../../components/ErrorNotice';
 import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
 import { Time } from '../../components/Time';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Table, TableCell, TableHead, TableRow } from '../../components/ui/table';
+import { EmptyState } from '../../components/EmptyState';
+import { Card } from '../../components/ui/card';
 import { fetchAudit, toApiError } from '../../lib/api';
 import type { ApiError, LoadOptions } from '../../lib/api';
 import { countOf, describeEntry } from '../../lib/format';
@@ -25,10 +31,10 @@ function titleFor(page: AuditPage | null): string {
 
 function ResultTag({ result }: { result: AuditEntry['result'] }): ReactNode {
   if (result === 'failed') {
-    return <span className="tag failed">Failed</span>;
+    return <Badge variant="error">Failed</Badge>;
   }
 
-  return <span className="tag">Done</span>;
+  return <Badge variant="success">Done</Badge>;
 }
 
 function rowId(entryId: number): string {
@@ -37,19 +43,19 @@ function rowId(entryId: number): string {
 
 function EntryRow({ entry }: { entry: AuditEntry }): ReactNode {
   return (
-    <tr id={rowId(entry.id)} tabIndex={-1}>
-      <td className="when">
+    <TableRow id={rowId(entry.id)} tabIndex={-1}>
+      <TableCell className="w-48 text-muted-foreground max-sm:w-26">
         <Time at={entry.at} />
-      </td>
-      <td>
+      </TableCell>
+      <TableCell className="wrap-anywhere">
         {describeEntry(entry)}
-        {entry.detail !== '' && <span className="secondary line">{entry.detail}</span>}
-        <span className="secondary line">From {entry.client_address}</span>
-      </td>
-      <td>
+        {entry.detail !== '' && <span className="block text-muted-foreground">{entry.detail}</span>}
+        <span className="block text-muted-foreground">From {entry.client_address}</span>
+      </TableCell>
+      <TableCell>
         <ResultTag result={entry.result} />
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -91,32 +97,40 @@ function EntryList({ firstPage }: { firstPage: AuditPage }): ReactNode {
   };
 
   if (entries.length === 0) {
-    return <p>Nothing has happened yet. Sign-ins and changes will be listed here.</p>;
+    return (
+      <Card>
+        <EmptyState Icon={History}>
+          Nothing has happened yet. Sign-ins and changes will be listed here.
+        </EmptyState>
+      </Card>
+    );
   }
 
   return (
     <>
-      <table>
-        <caption className="visually-hidden">Sign-ins and changes, newest first</caption>
-        <thead>
-          <tr>
-            <th scope="col">When</th>
-            <th scope="col">What</th>
-            <th scope="col">Result</th>
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((entry) => (
-            <EntryRow key={entry.id} entry={entry} />
-          ))}
-        </tbody>
-      </table>
+      <Card className="overflow-hidden">
+        <Table>
+          <caption className="visually-hidden">Sign-ins and changes, newest first</caption>
+          <thead>
+            <tr>
+              <TableHead>When</TableHead>
+              <TableHead>What</TableHead>
+              <TableHead className="w-28">Result</TableHead>
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map((entry) => (
+              <EntryRow key={entry.id} entry={entry} />
+            ))}
+          </tbody>
+        </Table>
+      </Card>
       {error !== null && <ErrorNotice error={error} />}
       {hasMore && (
-        <button type="button" className="fit" aria-disabled={isLoading} onClick={loadOlder}>
+        <Button className="self-start" aria-disabled={isLoading} onClick={loadOlder}>
           {isLoading && 'Loading'}
           {!isLoading && 'Show older'}
-        </button>
+        </Button>
       )}
     </>
   );

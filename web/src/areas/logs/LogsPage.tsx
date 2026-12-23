@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 
 import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
+import { Card } from '../../components/ui/card';
 import type { LoadOptions } from '../../lib/api';
 import { useResource } from '../../lib/useResource';
 import { LogFilterForm } from './LogFilterForm';
@@ -60,18 +61,20 @@ export function LogsPage(): ReactNode {
   return (
     <>
       <PageTitle area="Logs">{titleFor(filter)}</PageTitle>
-      <LogFilterForm key={`form ${address.toString()}`} applied={filter} onApply={apply} />
-      <label className="choice">
-        <input
-          type="checkbox"
-          checked={wantsLive && isFollowable}
-          disabled={!isFollowable}
-          onChange={(event) => {
-            setWantsLive(event.target.checked);
-          }}
-        />
-        Follow live, new entries appear at the top
-      </label>
+      <Card className="gap-3 p-5 max-sm:p-4">
+        <LogFilterForm key={`form ${address.toString()}`} applied={filter} onApply={apply} />
+        <label className="choice">
+          <input
+            type="checkbox"
+            checked={wantsLive && isFollowable}
+            disabled={!isFollowable}
+            onChange={(event) => {
+              setWantsLive(event.target.checked);
+            }}
+          />
+          Follow live, new entries appear at the top
+        </label>
+      </Card>
       <LogResult
         key={`${String(searches)} ${address.toString()}`}
         filter={filter}

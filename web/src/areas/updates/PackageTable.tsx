@@ -1,36 +1,38 @@
 import type { ReactNode } from 'react';
 
 import type { PendingPackage } from './api';
+import { Badge } from '../../components/ui/badge';
+import { Table, TableCell, TableHead, TableRow, TableRowHead } from '../../components/ui/table';
 
 function PackageRow({ entry }: { entry: PendingPackage }): ReactNode {
   return (
-    <tr>
-      <th scope="row">
+    <TableRow>
+      <TableRowHead>
         {entry.name}
-        <span className="version line">
+        <span className="block font-normal text-muted-foreground">
           {entry.installed !== null && `${entry.installed} to ${entry.available}`}
           {entry.installed === null && `${entry.available}, needed by another package`}
         </span>
-      </th>
-      <td>
-        {entry.is_security && <span className="tag warning">Security</span>}
-        {!entry.is_security && entry.installed !== null && <span className="tag">Normal</span>}
-        {!entry.is_security && entry.installed === null && <span className="tag">New</span>}
-      </td>
-    </tr>
+      </TableRowHead>
+      <TableCell>
+        {entry.is_security && <Badge variant="warning">Security</Badge>}
+        {!entry.is_security && entry.installed !== null && <Badge>Normal</Badge>}
+        {!entry.is_security && entry.installed === null && <Badge>New</Badge>}
+      </TableCell>
+    </TableRow>
   );
 }
 
 export function PackageTable({ packages }: { packages: PendingPackage[] }): ReactNode {
   return (
-    <table>
+    <Table>
       <caption className="visually-hidden">Packages to install, security updates first</caption>
       <thead>
         <tr>
-          <th scope="col">Package</th>
-          <th scope="col" className="action">
+          <TableHead>Package</TableHead>
+          <TableHead className="w-28">
             Kind
-          </th>
+          </TableHead>
         </tr>
       </thead>
       <tbody>
@@ -38,6 +40,6 @@ export function PackageTable({ packages }: { packages: PendingPackage[] }): Reac
           <PackageRow key={entry.name} entry={entry} />
         ))}
       </tbody>
-    </table>
+    </Table>
   );
 }

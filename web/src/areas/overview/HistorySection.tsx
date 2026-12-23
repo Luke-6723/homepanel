@@ -97,9 +97,9 @@ export function HistorySection(): ReactNode {
         {(loaded) => (
           <>
             <Charts history={loaded} />
-            <p className="row secondary">
+            <p className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               Kept for {countOf(loaded.retention_days, 'day', 'days')}.
-              <Link className="standalone-link" to="/settings">
+              <Link to="/settings">
                 Change this in Settings
               </Link>
             </p>
