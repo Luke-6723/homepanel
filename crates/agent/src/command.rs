@@ -1,23 +1,54 @@
 use std::{
-    io::{Read, Seek, SeekFrom},
+    fs::File,
+    io::{Read, Seek, SeekFrom, Write},
     process::{Command, ExitStatus, Stdio},
     thread,
     time::{Duration, Instant},
 };
 
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
+/// What an empty pipe always holds, so that writing it cannot block.
+const MAX_INPUT_BYTES: usize = 4096;
 
 /// Runs a program without a shell and returns what it printed. The error is the
 /// tool's own message. Arguments from the user must be checked by the caller, above
 /// all that they cannot start with a dash.
 pub fn run(program: &str, arguments: &[&str], timeout: Duration) -> Result<String, String> {
+    run_from(Stdio::null(), program, arguments, timeout)
+}
+
+/// `run` for a program that reads a password or a key, which must not be in its
+/// arguments because every user can see those. The input only ever lives in memory.
+pub fn run_with_input(
+    program: &str,
+    arguments: &[&str],
+    input: &[u8],
+    timeout: Duration,
+) -> Result<String, String> {
+    let describe = |error: std::io::Error| format!("{program}: {error}");
+    let (reader, mut writer) = std::io::pipe().map_err(describe)?;
+    if input.len() > MAX_INPUT_BYTES {
+        return Err(format!("The input for {program} is too long."));
+    }
+    writer.write_all(input).map_err(describe)?;
+    drop(writer);
+
+    run_from(Stdio::from(reader), program, arguments, timeout)
+}
+
+fn run_from(
+    input: Stdio,
+    program: &str,
+    arguments: &[&str],
+    timeout: Duration,
+) -> Result<String, String> {
     let describe = |error: std::io::Error| format!("{program}: {error}");
     let mut output = tempfile::tempfile().map_err(describe)?;
     let mut errors = tempfile::tempfile().map_err(describe)?;
     let mut child = Command::new(program)
         .args(arguments)
         .env("LC_ALL", "C.UTF-8")
-        .stdin(Stdio::null())
+        .stdin(input)
         .stdout(output.try_clone().map_err(describe)?)
         .stderr(errors.try_clone().map_err(describe)?)
         .spawn()
@@ -48,7 +79,7 @@ pub fn run(program: &str, arguments: &[&str], timeout: Duration) -> Result<Strin
     Err(failure_message(program, status, &message, &printed))
 }
 
-fn read_all(file: &mut std::fs::File) -> std::io::Result<String> {
+fn read_all(file: &mut File) -> std::io::Result<String> {
     let mut bytes = Vec::new();
     file.seek(SeekFrom::Start(0))?;
     file.read_to_end(&mut bytes)?;
