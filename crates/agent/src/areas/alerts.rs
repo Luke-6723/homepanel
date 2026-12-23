@@ -713,7 +713,7 @@ fn is_same(problem: &Problem, kind: ProblemKind, subject: &str) -> bool {
 /// problems of this area have none, so a failed delivery never leads to an alert.
 fn rule_for(rules: &Rules, kind: ProblemKind) -> Option<bool> {
     match kind {
-        ProblemKind::DiskHealth => Some(rules.disk_health),
+        ProblemKind::DiskHealth | ProblemKind::StorageMissing => Some(rules.disk_health),
         ProblemKind::DiskSpace => Some(rules.disk_space),
         ProblemKind::Temperature => Some(rules.temperature),
         ProblemKind::FailedUnit => Some(rules.failed_units),
