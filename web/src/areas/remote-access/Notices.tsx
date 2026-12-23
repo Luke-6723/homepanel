@@ -36,8 +36,10 @@ export function Notices({ setup, onChange }: NoticesProps): ReactNode {
             {isChanged && (
               <>
                 <p>
-                  The files of {setup.interface} were changed outside homepanel. Nothing can be
-                  changed here until you put homepanel&apos;s version back. Keys are hidden.
+                  The files of {setup.interface} are not homepanel&apos;s version. They were changed
+                  outside homepanel, or could not be written. Until you put homepanel&apos;s
+                  version back, you can only revoke devices or turn remote access off. Keys are
+                  hidden.
                 </p>
                 <pre>{setup.outside_change}</pre>
               </>

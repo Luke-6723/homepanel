@@ -85,7 +85,16 @@ Address = 10.77.0.1/24, fd00:1:2::1/64
 ListenPort = 51820
 PrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=
 PreUp = nft -f /etc/wireguard/hpvpn0.nft
-PostDown = nft delete table inet homepanel_hpvpn0
+PreUp = sysctl -q net.ipv4.conf.all.src_valid_mark=1
+PreUp = ip -4 rule del pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main 2>/dev/null || true; ip -4 rule add pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main
+PreUp = ip -4 rule del pref 1001 iif hpvpn0 blackhole 2>/dev/null || true; ip -4 rule add pref 1001 iif hpvpn0 blackhole
+PreUp = ip -6 rule del pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main 2>/dev/null || true; ip -6 rule add pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main
+PreUp = ip -6 rule del pref 1001 iif hpvpn0 blackhole 2>/dev/null || true; ip -6 rule add pref 1001 iif hpvpn0 blackhole
+PostDown = ip -4 rule del pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main || true
+PostDown = ip -4 rule del pref 1001 iif hpvpn0 blackhole || true
+PostDown = ip -6 rule del pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main || true
+PostDown = ip -6 rule del pref 1001 iif hpvpn0 blackhole || true
+PostDown = nft delete table inet homepanel_hpvpn0 || true
 
 [Peer]
 # phone
@@ -253,9 +262,57 @@ fn the_setup_and_its_devices_survive_a_restart() {
     store::save_last_contact(&database.lock(), loaded.devices[0].id, 5).unwrap();
     let loaded = store::load(&database.lock()).unwrap().unwrap();
     assert_eq!(loaded.devices[0].last_contact, Some(5));
-    store::remove_device(&database.lock(), loaded.devices[0].id).unwrap();
+}
+
+#[test]
+fn a_revoked_device_is_remembered_and_leaves_every_later_file() {
+    let folder = TempDir::new().unwrap();
+    let path = folder.path().join("test.db");
+    let saved = stored(vec![
+        device("phone", 2, "PHONE="),
+        device("laptop", 3, "LAPTOP="),
+    ]);
+    {
+        let database = Database::open(&path).unwrap();
+        database
+            .migrate_area("remote_access", store::MIGRATIONS)
+            .unwrap();
+        store::save_setup(&database.lock(), &saved.setup).unwrap();
+        for device in &saved.devices {
+            store::add_device(&database.lock(), device).unwrap();
+        }
+        let phone = store::load(&database.lock()).unwrap().unwrap().devices[0].clone();
+        store::revoke_device(&mut database.lock(), &phone).unwrap();
+    }
+
+    let database = Database::open(&path).unwrap();
     let loaded = store::load(&database.lock()).unwrap().unwrap();
+    let revoked = store::revoked_keys(&database.lock()).unwrap();
+
+    assert_eq!(revoked.into_iter().collect::<Vec<_>>(), ["PHONE="]);
     assert_eq!(loaded.free_number(), Some(2));
+    let file = config::server_config(&loaded, "/etc/wireguard/hpvpn0.nft");
+    assert!(!file.expose().contains("PHONE="));
+    assert!(file.expose().contains("LAPTOP="));
+}
+
+#[test]
+fn the_second_barrier_names_the_interface_and_ends_in_a_blackhole() {
+    let mut setup = stored(Vec::new()).setup;
+    let rules = config::routing_rules(&setup);
+
+    assert!(rules.iter().all(|rule| rule.rule.contains(" iif hpvpn0 ")));
+    for family in ["-4", "-6"] {
+        let last = rules.iter().rfind(|rule| rule.family == family).unwrap();
+        assert!(last.rule.ends_with(" iif hpvpn0 blackhole"));
+    }
+
+    setup.ipv6_network = None;
+    assert!(
+        config::routing_rules(&setup)
+            .iter()
+            .all(|rule| rule.family == "-4")
+    );
 }
 
 #[test]

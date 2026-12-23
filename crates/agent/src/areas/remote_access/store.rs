@@ -1,11 +1,15 @@
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::{
+    collections::HashSet,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+};
 
 use homepanel_protocol::{SecretText, areas::remote_access::PublicEndpoint};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::database::DatabaseError;
 
-pub const MIGRATIONS: &[&str] = &["
+pub const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE remote_access_setup (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         interface TEXT NOT NULL,
@@ -27,7 +31,13 @@ pub const MIGRATIONS: &[&str] = &["
         created_at INTEGER NOT NULL,
         last_contact INTEGER
     ) STRICT;
-"];
+",
+    "
+    CREATE TABLE remote_access_revoked (
+        public_key TEXT PRIMARY KEY
+    ) STRICT;
+",
+];
 
 /// The server is number 1 in its range, and devices are 2 to 254.
 pub const SERVER_NUMBER: u8 = 1;
@@ -198,13 +208,31 @@ pub fn add_device(connection: &Connection, device: &StoredDevice) -> Result<(), 
     Ok(())
 }
 
-pub fn remove_device(connection: &Connection, id: i64) -> Result<(), DatabaseError> {
-    connection.execute(
+/// Remembers the key for good, because an old file may still list it.
+pub fn revoke_device(
+    connection: &mut Connection,
+    device: &StoredDevice,
+) -> Result<(), DatabaseError> {
+    let transaction = connection.transaction()?;
+    transaction.execute(
+        "INSERT OR IGNORE INTO remote_access_revoked (public_key) VALUES (?1)",
+        params![device.public_key],
+    )?;
+    transaction.execute(
         "DELETE FROM remote_access_devices WHERE id = ?1",
-        params![id],
+        params![device.id],
     )?;
 
-    Ok(())
+    Ok(transaction.commit()?)
+}
+
+pub fn revoked_keys(connection: &Connection) -> Result<HashSet<String>, DatabaseError> {
+    let mut statement = connection.prepare("SELECT public_key FROM remote_access_revoked")?;
+    let keys = statement
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+
+    Ok(keys)
 }
 
 pub fn save_last_contact(connection: &Connection, id: i64, at: i64) -> Result<(), DatabaseError> {

@@ -126,6 +126,29 @@ test('revoking asks first and says when it is done', async () => {
   expect(await screen.findByText('Phone can no longer connect.')).toBeTruthy();
 });
 
+test('a revoked device that the file still lists is explained', async () => {
+  const user = userEvent.setup();
+  const explanation = 'Phone is disconnected, but the file still lists it.';
+  let devices = [phone];
+  fakeServer({
+    'GET /api/remote-access': () => json({ ...overview, setup: { ...setup, devices } }),
+    'DELETE /api/remote-access/devices/1': () => {
+      devices = [];
+      return refusal(422, 'tool_failed', explanation);
+    },
+  });
+  render(<RemoteAccessPage />);
+
+  await user.click(await screen.findByRole('button', { name: 'Revoke Phone' }));
+  await user.click(screen.getByRole('button', { name: 'Revoke device' }));
+
+  expect(await screen.findByText(explanation)).toBeTruthy();
+  await waitFor(() => {
+    expect(screen.queryByRole('button', { name: 'Revoke Phone', hidden: true })).toBeNull();
+  });
+  expect(screen.queryByText('Phone can no longer connect.')).toBeNull();
+});
+
 test('an interface that is down can be started, and a refusal is shown', async () => {
   const user = userEvent.setup();
   fakeServer({

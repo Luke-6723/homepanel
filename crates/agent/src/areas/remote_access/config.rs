@@ -19,6 +19,11 @@ const MAX_NAME_LENGTH: usize = 40;
 const KEEPALIVE_SECONDS: u8 = 25;
 /// Large enough that the text never moves in memory, which would leave copies of a key.
 const CONFIG_CAPACITY: usize = 2048;
+/// Set on packets to and from a port that Docker published, in a bit that nothing common uses.
+const PUBLISHED_MARK: &str = "0x10000000";
+/// Behind the kernel's table of the server's own addresses and before every other table.
+const PUBLISHED_PRIORITY: u16 = 1000;
+const BARRIER_PRIORITY: u16 = 1001;
 
 pub fn firewall_table(interface: &str) -> String {
     format!("homepanel_{interface}")
@@ -27,7 +32,12 @@ pub fn firewall_table(interface: &str) -> String {
 /// Lets devices reach this server and nothing behind it. A container's published port
 /// is part of this server: Docker rewrites its address and sends it to a bridge.
 /// It runs before Docker's own chains, and a drop here is final whatever they say.
-pub fn firewall_rules(interface: &str) -> String {
+pub fn firewall_rules(setup: &Setup) -> String {
+    let Setup {
+        interface,
+        ipv4_network,
+        ..
+    } = setup;
     let table = firewall_table(interface);
 
     format!(
@@ -35,6 +45,11 @@ pub fn firewall_rules(interface: &str) -> String {
 table inet {table}
 delete table inet {table}
 table inet {table} {{
+	chain mark_published {{
+		type filter hook prerouting priority dstnat + 10; policy accept;
+		iifname "{interface}" ct status dnat meta mark set meta mark | {PUBLISHED_MARK}
+		ip daddr {ipv4_network}/24 ct direction reply ct status dnat meta mark set meta mark | {PUBLISHED_MARK}
+	}}
 	chain forward {{
 		type filter hook forward priority filter - 10; policy accept;
 		iifname "{interface}" meta oifkind "bridge" ct status dnat accept
@@ -47,10 +62,42 @@ table inet {table} {{
     )
 }
 
+pub struct RoutingRule {
+    /// Chooses IPv4 or IPv6 for `ip`.
+    pub family: &'static str,
+    pub rule: String,
+}
+
+/// A second barrier, because clearing the firewall removes the first. What a device sends
+/// anywhere but to this server is thrown away, unless the firewall is there to mark it as
+/// meant for a published port. Every rule names the interface, so nothing else is affected.
+pub fn routing_rules(setup: &Setup) -> Vec<RoutingRule> {
+    let interface = &setup.interface;
+    let mut families = vec!["-4"];
+    if setup.ipv6_network.is_some() {
+        families.push("-6");
+    }
+
+    families
+        .into_iter()
+        .flat_map(|family| {
+            [
+                format!(
+                    "pref {PUBLISHED_PRIORITY} iif {interface} \
+                     fwmark {PUBLISHED_MARK}/{PUBLISHED_MARK} lookup main"
+                ),
+                format!("pref {BARRIER_PRIORITY} iif {interface} blackhole"),
+            ]
+            .map(|rule| RoutingRule { family, rule })
+        })
+        .collect()
+}
+
 /// `wg-quick` loads the rules before it makes the interface, and stops if that fails.
 pub fn server_config(stored: &Stored, rules_path: &str) -> SecretText {
     let setup = &stored.setup;
     let table = firewall_table(&setup.interface);
+    let routing_rules = routing_rules(setup);
     let addresses: Vec<String> = setup
         .addresses_of(SERVER_NUMBER)
         .into_iter()
@@ -68,10 +115,28 @@ pub fn server_config(stored: &Stored, rules_path: &str) -> SecretText {
     push_line(&mut config, "ListenPort", &setup.endpoint.port.to_string());
     push_line(&mut config, "PrivateKey", setup.private_key.expose());
     push_line(&mut config, "PreUp", &format!("nft -f {rules_path}"));
+    // The kernel checks where an answer comes from with the same routing rules, and by default
+    // it ignores the mark there, which would stop the answers from published ports.
+    push_line(
+        &mut config,
+        "PreUp",
+        "sysctl -q net.ipv4.conf.all.src_valid_mark=1",
+    );
+    for RoutingRule { family, rule } in &routing_rules {
+        // A start that failed earlier may have left the rule behind.
+        let replace =
+            format!("ip {family} rule del {rule} 2>/dev/null || true; ip {family} rule add {rule}");
+        push_line(&mut config, "PreUp", &replace);
+    }
+    for RoutingRule { family, rule } in &routing_rules {
+        let remove = format!("ip {family} rule del {rule} || true");
+        push_line(&mut config, "PostDown", &remove);
+    }
+    // The table is gone already when another program cleared the firewall.
     push_line(
         &mut config,
         "PostDown",
-        &format!("nft delete table inet {table}"),
+        &format!("nft delete table inet {table} || true"),
     );
 
     for device in &stored.devices {
