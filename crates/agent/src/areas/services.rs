@@ -1,7 +1,7 @@
 pub mod access;
 pub mod change;
 pub mod list;
-mod watch;
+pub mod watch;
 
 use std::sync::Arc;
 

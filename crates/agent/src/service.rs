@@ -167,7 +167,7 @@ impl Service {
 
         let token = self.create_session(username, client_address, &subjects)?;
         let session = self.session_info(username)?;
-        self.areas.alerts().signed_in(username, client_address);
+        self.areas.alerts().signed_in();
 
         Ok(Response::SignedIn { token, session })
     }

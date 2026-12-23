@@ -7,7 +7,6 @@ mod store;
 mod text;
 
 use std::{
-    net::IpAddr,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -23,11 +22,7 @@ use homepanel_protocol::{
     },
 };
 use rusqlite::Connection;
-use tokio::{
-    runtime::Handle,
-    sync::{Notify, mpsc},
-    task, time,
-};
+use tokio::{runtime::Handle, sync::Notify, task, time};
 
 pub use self::delivery::Endpoints;
 use self::{
@@ -35,7 +30,7 @@ use self::{
     discord::Discord,
     discord_app::DiscordApp,
     email::Email,
-    store::{NewAlert, Next, OpenProblem, Rules, Waiting},
+    store::{NewAlert, Next, OpenProblem, Rules, SignIn, Waiting},
     text::{Message, Tone},
 };
 use super::{Context, Dependencies};
@@ -55,11 +50,6 @@ const DISCORD_SIGN_IN_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// How long to wait after the database could not be used.
 const DATABASE_RETRY: Duration = Duration::from_secs(60);
 
-enum Event {
-    SetupChanged,
-    SignedIn { username: String, address: IpAddr },
-}
-
 /// A sign-in with Discord that has begun. Only the session that began it can finish it.
 struct DiscordSignIn {
     state: String,
@@ -72,9 +62,8 @@ pub struct Alerts {
     database: Arc<Database>,
     problems: Arc<ProblemBoard>,
     endpoints: Endpoints,
-    events: mpsc::UnboundedSender<Event>,
-    /// Taken by `start`.
-    received_events: Mutex<Option<mpsc::UnboundedReceiver<Event>>>,
+    /// The setup changed or somebody signed in.
+    changed: Notify,
     discord_sign_in: Mutex<Option<DiscordSignIn>>,
     new_deliveries: [Notify; 3],
     /// Goes up with every change to a channel, so that a result of the old settings is
@@ -84,7 +73,6 @@ pub struct Alerts {
 
 impl Alerts {
     pub fn new(dependencies: &Dependencies) -> Self {
-        let (events, received_events) = mpsc::unbounded_channel();
         if let Err(error) = dependencies.database.migrate_area(AREA, store::MIGRATIONS) {
             tracing::error!("could not prepare the alert tables: {error}");
         }
@@ -93,8 +81,7 @@ impl Alerts {
             database: Arc::clone(&dependencies.database),
             problems: Arc::clone(&dependencies.problems),
             endpoints: dependencies.alert_endpoints.clone(),
-            events,
-            received_events: Mutex::new(Some(received_events)),
+            changed: Notify::new(),
             discord_sign_in: Mutex::new(None),
             new_deliveries: [Notify::new(), Notify::new(), Notify::new()],
             channel_revision: AtomicU64::new(0),
@@ -103,27 +90,16 @@ impl Alerts {
 
     /// Starts background work. Called once, inside the async runtime.
     pub fn start(self: &Arc<Self>) {
-        let events = self
-            .received_events
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        let Some(events) = events else {
-            return;
-        };
-
-        tokio::spawn(Arc::clone(self).watch(events));
+        tokio::spawn(Arc::clone(self).watch());
         for channel in store::ALL_CHANNELS {
             tokio::spawn(Arc::clone(self).deliver(channel));
         }
     }
 
-    /// Only passes the sign-in on, so it can neither delay it nor make it fail.
-    pub fn signed_in(&self, username: &str, address: IpAddr) {
-        self.tell(Event::SignedIn {
-            username: username.to_owned(),
-            address,
-        });
+    /// Only wakes the check, so it can neither delay the sign-in nor make it fail. The
+    /// check finds the sign-in in the audit log.
+    pub fn signed_in(&self) {
+        self.changed.notify_one();
     }
 
     /// Runs on a thread that may block.
@@ -215,7 +191,7 @@ impl Alerts {
             store::save_rules(connection, &change.rules)?;
             thresholds::save(connection, &change.thresholds)
         })?;
-        self.tell(Event::SetupChanged);
+        self.changed.notify_one();
 
         self.setup()
     }
@@ -336,7 +312,7 @@ impl Alerts {
             change(connection)
         })?;
         self.wake(channel);
-        self.tell(Event::SetupChanged);
+        self.changed.notify_one();
 
         self.setup()
     }
@@ -376,14 +352,12 @@ impl Alerts {
     }
 
     /// Turns changes of the problem list and sign-ins into alerts.
-    async fn watch(self: Arc<Self>, mut events: mpsc::UnboundedReceiver<Event>) {
+    async fn watch(self: Arc<Self>) {
         let mut updates = self.problems.updates();
-        let mut sign_in = None;
 
         loop {
             let alerts = Arc::clone(&self);
-            let is_done = run_blocking(move || alerts.evaluate(sign_in)).await;
-            sign_in = None;
+            let is_done = run_blocking(move || alerts.evaluate()).await;
 
             tokio::select! {
                 update = updates.next() => {
@@ -391,19 +365,13 @@ impl Alerts {
                         return;
                     }
                 }
-                event = events.recv() => match event {
-                    Some(Event::SignedIn { username, address }) => {
-                        sign_in = Some((username, address));
-                    }
-                    Some(Event::SetupChanged) => {}
-                    None => return,
-                },
+                () = self.changed.notified() => {}
                 () = time::sleep(DATABASE_RETRY), if is_done.is_none() => {}
             }
         }
     }
 
-    fn evaluate(&self, sign_in: Option<(String, IpAddr)>) -> Result<(), DatabaseError> {
+    fn evaluate(&self) -> Result<(), DatabaseError> {
         let reported = self.problems.by_area();
         let now = unix_time();
         self.write(|connection| {
@@ -413,8 +381,8 @@ impl Alerts {
             for (area, problems) in &reported {
                 compare(connection, area, problems, &rules, &channels, now)?;
             }
-            if let Some((username, address)) = &sign_in {
-                note_sign_in(connection, username, *address, &rules, &channels, now)?;
+            for sign_in in store::take_new_sign_ins(connection)? {
+                note_sign_in(connection, &sign_in, &rules, &channels)?;
             }
             self.publish_own_problems(connection, &rules, &channels)
         })?;
@@ -587,11 +555,6 @@ impl Alerts {
     fn wake(&self, channel: Channel) {
         self.new_deliveries[channel as usize].notify_one();
     }
-
-    fn tell(&self, event: Event) {
-        // Fails only while the agent stops.
-        let _ = self.events.send(event);
-    }
 }
 
 /// Finds what started and what ended since the area last reported. An area that has not
@@ -680,20 +643,23 @@ fn end(
 
 fn note_sign_in(
     connection: &Connection,
-    username: &str,
-    address: IpAddr,
+    sign_in: &SignIn,
     rules: &Rules,
     channels: &[Channel],
-    now: i64,
 ) -> Result<(), DatabaseError> {
-    let is_new = store::remember_address(connection, username, &network_of(address))?;
+    let SignIn {
+        at,
+        username,
+        address,
+    } = sign_in;
+    let is_new = store::remember_address(connection, username, &network_of(*address))?;
     if !is_new || !rules.new_address || channels.is_empty() {
         return Ok(());
     }
 
     let address = address.to_canonical();
     let alert = NewAlert {
-        at: now,
+        at: *at,
         event: AlertEvent::SignIn,
         kind: None,
         subject: username,

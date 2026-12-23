@@ -1,5 +1,7 @@
+use std::net::IpAddr;
+
 use homepanel_protocol::{
-    Problem, ProblemKind,
+    AuditAction, AuditResult, Problem, ProblemKind,
     areas::alerts::{Alert, AlertEvent, Channel, Delivery, DeliveryStatus, HistoryPage},
 };
 use rusqlite::{Connection, OptionalExtension, params};
@@ -20,6 +22,8 @@ pub const DISCORD_APP: &str = "alerts.discord_app";
 pub const DISCORD: &str = "alerts.discord";
 pub const EMAIL: &str = "alerts.email";
 const RULES: &str = "alerts.rules";
+/// The audit entry of the newest sign-in that was checked. A step in `MIGRATIONS` uses it.
+const LAST_SIGN_IN: &str = "alerts.last_sign_in";
 
 pub const ALL_CHANNELS: [Channel; 3] = [Channel::DiscordApp, Channel::Discord, Channel::Email];
 
@@ -31,7 +35,8 @@ const GIVE_UP_SECONDS: i64 = SECONDS_PER_DAY;
 const FIRST_WAIT_SECONDS: i64 = 30;
 const LONGEST_WAIT_SECONDS: i64 = 60 * 60;
 
-pub const MIGRATIONS: &[&str] = &["
+pub const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE alert_problems (
         area TEXT NOT NULL,
         kind TEXT NOT NULL,
@@ -77,7 +82,13 @@ pub const MIGRATIONS: &[&str] = &["
         SELECT username, client_address FROM audit
         WHERE action = 'sign_in' AND result = 'succeeded' AND username IS NOT NULL
           AND client_address NOT LIKE '%:%';
-"];
+",
+    // Sign-ins from before this step were already checked.
+    "
+    INSERT OR REPLACE INTO settings (name, value)
+        SELECT 'alerts.last_sign_in', CAST(COALESCE(MAX(id), 0) AS TEXT) FROM audit;
+",
+];
 
 /// A problem that was there when its area last reported.
 pub struct OpenProblem {
@@ -85,6 +96,12 @@ pub struct OpenProblem {
     pub subject: String,
     pub title: String,
     pub is_announced: bool,
+}
+
+pub struct SignIn {
+    pub at: i64,
+    pub username: String,
+    pub address: IpAddr,
 }
 
 pub struct NewAlert<'a> {
@@ -411,6 +428,42 @@ fn wait_after(attempts: u32) -> i64 {
     let doublings = attempts.saturating_sub(1).min(7);
 
     (FIRST_WAIT_SECONDS << doublings).min(LONGEST_WAIT_SECONDS)
+}
+
+/// The sign-ins since the last call. The audit log has them from the moment they happen,
+/// so none is lost when the check fails or the agent restarts.
+pub fn take_new_sign_ins(connection: &Connection) -> Result<Vec<SignIn>, DatabaseError> {
+    let mut last: i64 = settings::read(connection, LAST_SIGN_IN)?.unwrap_or(0);
+    let mut statement = connection.prepare_cached(
+        "SELECT id, at, username, client_address FROM audit
+         WHERE id > ?1 AND action = ?2 AND result = ?3 AND username IS NOT NULL
+         ORDER BY id",
+    )?;
+    let mut rows = statement.query(params![
+        last,
+        to_name(&AuditAction::SignIn)?,
+        to_name(&AuditResult::Succeeded)?
+    ])?;
+
+    let mut sign_ins = Vec::new();
+    while let Some(row) = rows.next()? {
+        last = row.get(0)?;
+        let address: String = row.get(3)?;
+        let Ok(address) = address.parse() else {
+            tracing::error!("a sign-in in the audit log has no valid address");
+            continue;
+        };
+        sign_ins.push(SignIn {
+            at: row.get(1)?,
+            username: row.get(2)?,
+            address,
+        });
+    }
+    if !sign_ins.is_empty() {
+        settings::write(connection, LAST_SIGN_IN, &last)?;
+    }
+
+    Ok(sign_ins)
 }
 
 /// Remembers the address and returns whether it is the first time for this user.
