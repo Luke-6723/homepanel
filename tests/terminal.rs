@@ -121,12 +121,18 @@ impl Page {
 
 async fn send_input(to_agent: &mut OwnedWriteHalf, bytes: &[u8]) {
     let message = StreamMessage::Binary(bytes.to_vec());
-    write_frame(to_agent, &message).await.unwrap();
+    time::timeout(LIMIT, write_frame(to_agent, &message))
+        .await
+        .expect("the agent must keep reading")
+        .unwrap();
 }
 
 async fn send_control(to_agent: &mut OwnedWriteHalf, control: TerminalControl) {
     let message = StreamMessage::Text(serde_json::to_string(&control).unwrap());
-    write_frame(to_agent, &message).await.unwrap();
+    time::timeout(LIMIT, write_frame(to_agent, &message))
+        .await
+        .expect("the agent must keep reading")
+        .unwrap();
 }
 
 async fn next_message(from_agent: &mut OwnedReadHalf) -> StreamMessage {
