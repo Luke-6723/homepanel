@@ -2,18 +2,24 @@ use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Password, SessionToken};
+use crate::{
+    Password, SessionToken,
+    areas::{AreaRequest, AreaResponse, AreaStreamRequest},
+};
 
 /// One request per connection. Every request except `SignIn` needs a session.
+/// After `OpenStream` succeeds, both sides send `StreamMessage` until one closes.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct RequestEnvelope {
     pub session: Option<SessionToken>,
     pub client_address: IpAddr,
+    /// Sent by the page itself, not by the user, so it does not keep the session alive.
+    pub is_background: bool,
     pub request: Request,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum Request {
     SignIn {
         username: String,
@@ -30,6 +36,15 @@ pub enum Request {
     ListAudit {
         before: Option<i64>,
     },
+    Area(AreaRequest),
+    OpenStream(AreaStreamRequest),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "type", content = "value", rename_all = "snake_case")]
+pub enum StreamMessage {
+    Text(String),
+    Binary(Vec<u8>),
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -43,6 +58,8 @@ pub enum Response {
     Sessions(Vec<SessionSummary>),
     Settings(Settings),
     Audit(AuditPage),
+    Area(AreaResponse),
+    StreamOpened,
     Done,
 }
 
@@ -146,6 +163,8 @@ pub enum AuditAction {
     EndSession,
     ChangeSetting,
     ChangeFile,
+    /// Any other change. The entry's target is a phrase such as "restart nginx.service".
+    Perform,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

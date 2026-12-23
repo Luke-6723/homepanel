@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     accounts::{Accounts, PasswordCheck},
+    areas::Areas,
     audit::{self, Actor, NewEntry},
     database::{Database, DatabaseError},
     sessions::{self, Session},
@@ -31,6 +32,7 @@ type Clock = Box<dyn Fn() -> i64 + Send + Sync>;
 pub struct Service {
     database: Arc<Database>,
     accounts: Box<dyn Accounts>,
+    areas: Areas,
     clock: Clock,
     failed_sign_in_duration: Duration,
 }
@@ -47,10 +49,11 @@ fn sqlite_error(error: rusqlite::Error) -> AgentError {
 }
 
 impl Service {
-    pub fn new(database: Arc<Database>, accounts: Box<dyn Accounts>) -> Self {
+    pub fn new(database: Arc<Database>, accounts: Box<dyn Accounts>, areas: Areas) -> Self {
         Self {
             database,
             accounts,
+            areas,
             clock: Box::new(unix_time),
             failed_sign_in_duration: FAILED_SIGN_IN_DURATION,
         }
@@ -71,6 +74,7 @@ impl Service {
         let RequestEnvelope {
             session: token,
             client_address,
+            is_background,
             request,
         } = envelope;
 
@@ -78,14 +82,14 @@ impl Service {
             return self.sign_in(&username, &password, client_address);
         }
 
-        let session = self.authorize(token.as_ref())?;
+        let session = self.authorize(token.as_ref(), is_background)?;
         let actor = Actor {
             username: Some(session.username.clone()),
             client_address: client_address.to_string(),
         };
 
         match request {
-            Request::SignIn { .. } => Err(AgentError::Internal),
+            Request::SignIn { .. } | Request::OpenStream(_) => Err(AgentError::Internal),
             Request::SignOut => self.sign_out(&session, &actor),
             Request::CurrentSession => self.current_session(&session.username),
             Request::ListSessions => {
@@ -99,6 +103,10 @@ impl Service {
                 let page = audit::list(&self.database.lock(), before, self.now())?;
                 Ok(Response::Audit(page))
             }
+            Request::Area(request) => self
+                .areas
+                .handle(&actor, &session.username, request)
+                .map(Response::Area),
         }
     }
 
@@ -237,7 +245,26 @@ impl Service {
         Ok(token)
     }
 
-    fn authorize(&self, token: Option<&SessionToken>) -> Result<Session, AgentError> {
+    pub fn areas(&self) -> &Areas {
+        &self.areas
+    }
+
+    /// Whether a stream may go on. Unlike a request, this is not use of the session.
+    pub fn is_session_open(&self, session: &Session) -> bool {
+        let is_open = self.in_transaction(|connection, now| {
+            let idle_hours = settings::load(connection)?.session_idle_hours;
+            sessions::remove_expired(connection, idle_hours, now)?;
+            sessions::is_open(connection, session.id)
+        });
+
+        is_open.unwrap_or(false) && self.accounts.is_admin(&session.username)
+    }
+
+    pub fn authorize(
+        &self,
+        token: Option<&SessionToken>,
+        is_background: bool,
+    ) -> Result<Session, AgentError> {
         let token = token.ok_or(AgentError::SessionRequired)?;
         let session = self
             .in_transaction(|connection, now| {
@@ -245,7 +272,9 @@ impl Service {
                 sessions::remove_expired(connection, idle_hours, now)?;
 
                 let session = sessions::find(connection, token)?;
-                if let Some(session) = &session {
+                if let Some(session) = &session
+                    && !is_background
+                {
                     sessions::touch(connection, session.id, now)?;
                 }
                 Ok(session)

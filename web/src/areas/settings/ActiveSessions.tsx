@@ -49,7 +49,7 @@ function SessionRow({ session, onEnd }: SessionRowProps): ReactNode {
   );
 }
 
-export function ActiveSessions({ onSignedOut }: { onSignedOut: () => void }): ReactNode {
+export function ActiveSessions(): ReactNode {
   const sessions = useResource(fetchActiveSessions);
   const [error, setError] = useState<ApiError | null>(null);
   const [message, setMessage] = useState('');
@@ -64,7 +64,7 @@ export function ActiveSessions({ onSignedOut }: { onSignedOut: () => void }): Re
     setError(null);
     setMessage('');
     if (session.is_current) {
-      signOut().then(onSignedOut, showError);
+      signOut().catch(showError);
       return;
     }
 

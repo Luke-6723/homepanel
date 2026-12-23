@@ -1,0 +1,11 @@
+import type { ComponentType } from 'react';
+
+/** One entry in the navigation, with its page. */
+export interface Area {
+  /** The first part of the address, for example `docker`. */
+  path: string;
+  name: string;
+  Page: ComponentType;
+  /** Shows a count beside the name, such as the number of open problems. */
+  Badge?: ComponentType;
+}

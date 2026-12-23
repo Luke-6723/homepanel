@@ -1,17 +1,19 @@
 use axum::{
     Json, Router,
     extract::{
-        DefaultBodyLimit, FromRequestParts, Path, Query, State,
+        DefaultBodyLimit, Path, Query, State,
         rejection::{JsonRejection, PathRejection, QueryRejection},
     },
-    http::{StatusCode, header, request::Parts},
+    http::{StatusCode, header},
     response::{IntoResponse, Response as HttpResponse},
     routing::{delete, get, post},
 };
-use homepanel_protocol::{Password, Request, Response, SessionToken, SettingsChange};
+use homepanel_protocol::{Password, Request, Response, SettingsChange};
 use serde::Deserialize;
 
-use crate::{AppState, client_address::ClientAddress, cookie, error::ApiError};
+use crate::{
+    AppState, areas, caller::Caller, client_address::ClientAddress, cookie, error::ApiError,
+};
 
 const MAX_BODY_BYTES: usize = 16 * 1024;
 
@@ -26,50 +28,6 @@ struct AuditQuery {
     before: Option<i64>,
 }
 
-/// A connection to the agent on behalf of one browser request.
-struct Caller {
-    state: AppState,
-    session: Option<SessionToken>,
-    client_address: ClientAddress,
-}
-
-impl FromRequestParts<AppState> for Caller {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
-        let session = cookie::read(&parts.headers);
-        let Ok(client_address) = ClientAddress::from_request_parts(parts, state).await;
-
-        Ok(Self {
-            state: state.clone(),
-            session,
-            client_address,
-        })
-    }
-}
-
-impl Caller {
-    async fn call(self, request: Request) -> Result<Response, ApiError> {
-        let has_cookie = self.session.is_some();
-        let result = self
-            .state
-            .agent
-            .call(self.session, self.client_address.0, request)
-            .await;
-
-        result.map_err(|error| {
-            let error = ApiError::from(error);
-            if has_cookie {
-                return error.for_request_with_cookie();
-            }
-            error
-        })
-    }
-}
-
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/session", get(current_session))
@@ -79,6 +37,7 @@ pub fn routes() -> Router<AppState> {
         .route("/sessions/{id}", delete(end_session))
         .route("/settings", get(get_settings).patch(change_settings))
         .route("/audit", get(list_audit))
+        .merge(areas::routes())
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
@@ -94,13 +53,14 @@ async fn sign_in(
         .call(
             None,
             client_address.0,
+            false,
             Request::SignIn { username, password },
         )
         .await?;
     let Response::SignedIn { token, session } = response else {
-        return Err(unexpected());
+        return Err(ApiError::unexpected_answer());
     };
-    let cookie = cookie::set(&token).ok_or_else(unexpected)?;
+    let cookie = cookie::set(&token).ok_or_else(ApiError::unexpected_answer)?;
 
     Ok(([(header::SET_COOKIE, cookie)], Json(session)).into_response())
 }
@@ -161,11 +121,8 @@ fn respond(response: Response) -> Result<HttpResponse, ApiError> {
         Response::Settings(settings) => Ok(Json(settings).into_response()),
         Response::Audit(page) => Ok(Json(page).into_response()),
         Response::Done => Ok(StatusCode::NO_CONTENT.into_response()),
-        Response::SignedIn { .. } => Err(unexpected()),
+        Response::SignedIn { .. } | Response::Area(_) | Response::StreamOpened => {
+            Err(ApiError::unexpected_answer())
+        }
     }
-}
-
-fn unexpected() -> ApiError {
-    tracing::error!("the agent sent an unexpected answer");
-    ApiError::internal()
 }

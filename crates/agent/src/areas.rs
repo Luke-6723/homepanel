@@ -1,0 +1,226 @@
+//! One module per area of the panel. This file only connects them.
+
+mod alerts;
+mod docker;
+mod logs;
+mod metrics;
+mod remote_access;
+mod services;
+mod shares;
+mod storage;
+mod terminal;
+mod updates;
+
+use std::{path::Path, sync::Arc};
+
+use homepanel_protocol::{
+    AgentError, AuditAction, AuditResult,
+    areas::{AreaRequest, AreaResponse, AreaStreamRequest},
+};
+
+use crate::{
+    audit::{self, Actor, NewEntry},
+    config_writer::ConfigWriter,
+    database::Database,
+    problems::ProblemBoard,
+    service::unix_time,
+    stream::{StreamChannel, StreamError},
+};
+
+/// What every area may use.
+pub struct Dependencies {
+    pub database: Arc<Database>,
+    pub config_writer: Arc<ConfigWriter>,
+    pub problems: Arc<ProblemBoard>,
+}
+
+impl Dependencies {
+    pub fn new(database: Arc<Database>, state_directory: &Path) -> Self {
+        let backups = state_directory.join("backups");
+
+        Self {
+            config_writer: Arc::new(ConfigWriter::new(Arc::clone(&database), backups)),
+            problems: Arc::new(ProblemBoard::default()),
+            database,
+        }
+    }
+}
+
+/// The signed-in user behind one request.
+pub struct Context<'a> {
+    pub actor: &'a Actor,
+    pub username: &'a str,
+    database: &'a Database,
+}
+
+impl Context<'_> {
+    /// Records a change in the audit log. `phrase` completes "asked to", for example
+    /// "restart nginx.service". It must never hold a secret, and neither must the error.
+    pub fn record<T>(&self, phrase: &str, outcome: &Result<T, AgentError>) {
+        let mut result = AuditResult::Succeeded;
+        if outcome.is_err() {
+            result = AuditResult::Failed;
+        }
+        let entry = NewEntry {
+            at: unix_time(),
+            actor: self.actor,
+            action: AuditAction::Perform,
+            target: phrase,
+            result,
+            detail: "",
+        };
+
+        if let Err(error) = audit::record(&self.database.lock(), &entry) {
+            tracing::error!("could not record \"{phrase}\": {error}");
+        }
+    }
+}
+
+/// Refuses an action that destroys data unless the user typed the expected text.
+pub fn require_confirmation(typed: &str, expected: &str) -> Result<(), AgentError> {
+    if typed == expected {
+        return Ok(());
+    }
+
+    Err(AgentError::InvalidInput(format!(
+        "Type {expected} to confirm."
+    )))
+}
+
+pub struct Areas {
+    database: Arc<Database>,
+    metrics: Arc<metrics::Metrics>,
+    services: Arc<services::Services>,
+    logs: Arc<logs::Logs>,
+    terminal: Arc<terminal::Terminal>,
+    storage: Arc<storage::Storage>,
+    docker: Arc<docker::Docker>,
+    shares: Arc<shares::Shares>,
+    updates: Arc<updates::Updates>,
+    alerts: Arc<alerts::Alerts>,
+    remote_access: Arc<remote_access::RemoteAccess>,
+}
+
+impl Areas {
+    pub fn new(dependencies: Dependencies) -> Self {
+        Self {
+            metrics: Arc::new(metrics::Metrics::new(&dependencies)),
+            services: Arc::new(services::Services::new(&dependencies)),
+            logs: Arc::new(logs::Logs::new(&dependencies)),
+            terminal: Arc::new(terminal::Terminal::new(&dependencies)),
+            storage: Arc::new(storage::Storage::new(&dependencies)),
+            docker: Arc::new(docker::Docker::new(&dependencies)),
+            shares: Arc::new(shares::Shares::new(&dependencies)),
+            updates: Arc::new(updates::Updates::new(&dependencies)),
+            alerts: Arc::new(alerts::Alerts::new(&dependencies)),
+            remote_access: Arc::new(remote_access::RemoteAccess::new(&dependencies)),
+            database: dependencies.database,
+        }
+    }
+
+    pub fn start(&self) {
+        self.metrics.start();
+        self.services.start();
+        self.logs.start();
+        self.terminal.start();
+        self.storage.start();
+        self.docker.start();
+        self.shares.start();
+        self.updates.start();
+        self.alerts.start();
+        self.remote_access.start();
+    }
+
+    pub fn handle(
+        &self,
+        actor: &Actor,
+        username: &str,
+        request: AreaRequest,
+    ) -> Result<AreaResponse, AgentError> {
+        let context = &Context {
+            actor,
+            username,
+            database: &self.database,
+        };
+
+        match request {
+            AreaRequest::Metrics(request) => self
+                .metrics
+                .handle(context, request)
+                .map(AreaResponse::Metrics),
+            AreaRequest::Services(request) => self
+                .services
+                .handle(context, request)
+                .map(AreaResponse::Services),
+            AreaRequest::Logs(request) => {
+                self.logs.handle(context, request).map(AreaResponse::Logs)
+            }
+            AreaRequest::Terminal(request) => self
+                .terminal
+                .handle(context, request)
+                .map(AreaResponse::Terminal),
+            AreaRequest::Storage(request) => self
+                .storage
+                .handle(context, request)
+                .map(AreaResponse::Storage),
+            AreaRequest::Docker(request) => self
+                .docker
+                .handle(context, request)
+                .map(AreaResponse::Docker),
+            AreaRequest::Shares(request) => self
+                .shares
+                .handle(context, request)
+                .map(AreaResponse::Shares),
+            AreaRequest::Updates(request) => self
+                .updates
+                .handle(context, request)
+                .map(AreaResponse::Updates),
+            AreaRequest::Alerts(request) => self
+                .alerts
+                .handle(context, request)
+                .map(AreaResponse::Alerts),
+            AreaRequest::RemoteAccess(request) => self
+                .remote_access
+                .handle(context, request)
+                .map(AreaResponse::RemoteAccess),
+        }
+    }
+
+    pub async fn stream(
+        &self,
+        username: &str,
+        request: AreaStreamRequest,
+        channel: StreamChannel,
+    ) -> Result<(), StreamError> {
+        match request {
+            AreaStreamRequest::Metrics(request) => {
+                self.metrics.stream(username, request, channel).await
+            }
+            AreaStreamRequest::Services(request) => {
+                self.services.stream(username, request, channel).await
+            }
+            AreaStreamRequest::Logs(request) => self.logs.stream(username, request, channel).await,
+            AreaStreamRequest::Terminal(request) => {
+                self.terminal.stream(username, request, channel).await
+            }
+            AreaStreamRequest::Storage(request) => {
+                self.storage.stream(username, request, channel).await
+            }
+            AreaStreamRequest::Docker(request) => {
+                self.docker.stream(username, request, channel).await
+            }
+            AreaStreamRequest::Shares(request) => {
+                self.shares.stream(username, request, channel).await
+            }
+            AreaStreamRequest::Updates(request) => {
+                self.updates.stream(username, request, channel).await
+            }
+            AreaStreamRequest::Alerts(request) => {
+                self.alerts.stream(username, request, channel).await
+            }
+            AreaStreamRequest::RemoteAccess(request) => {
+                self.remote_access.stream(username, request, channel).await
+            }
+        }
+    }
+}

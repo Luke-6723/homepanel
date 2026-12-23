@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-const backend = 'http://127.0.0.1:9180';
+const backend = process.env.HOMEPANEL_BACKEND ?? 'http://127.0.0.1:9180';
 
 export default defineConfig({
   root: import.meta.dirname,
@@ -11,7 +11,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
   },
   server: {
-    proxy: { '/api': backend },
+    proxy: { '/api': { target: backend, ws: true } },
   },
   test: {
     include: ['../tests/frontend/**/*.test.tsx'],

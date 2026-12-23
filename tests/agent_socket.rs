@@ -2,7 +2,13 @@
 
 use std::{os::unix::fs::PermissionsExt, path::PathBuf, sync::Arc};
 
-use homepanel_agent::{accounts::LinuxAccounts, database::Database, service::Service, socket};
+use homepanel_agent::{
+    accounts::LinuxAccounts,
+    areas::{Areas, Dependencies},
+    database::Database,
+    service::Service,
+    socket,
+};
 use homepanel_protocol::{
     AgentError, FrameError, Reply, Request, RequestEnvelope, read_frame, write_frame,
 };
@@ -13,8 +19,13 @@ use tokio::net::UnixStream;
 fn start_agent(allowed_user: Uid) -> (TempDir, PathBuf) {
     let folder = TempDir::new().unwrap();
     let socket_path = folder.path().join("agent.sock");
-    let database = Database::open(&folder.path().join("test.db")).unwrap();
-    let service = Arc::new(Service::new(Arc::new(database), Box::new(LinuxAccounts)));
+    let database = Arc::new(Database::open(&folder.path().join("test.db")).unwrap());
+    let areas = Areas::new(Dependencies::new(Arc::clone(&database), folder.path()));
+    let service = Arc::new(Service::new(
+        Arc::clone(&database),
+        Box::new(LinuxAccounts),
+        areas,
+    ));
     let listener = socket::listen(&socket_path, Uid::current()).unwrap();
     tokio::spawn(socket::serve(listener, service, allowed_user));
 
@@ -26,6 +37,7 @@ async fn ask(socket_path: &PathBuf) -> Result<Reply, FrameError> {
     let envelope = RequestEnvelope {
         session: None,
         client_address: [192, 0, 2, 1].into(),
+        is_background: false,
         request: Request::GetSettings,
     };
     write_frame(&mut stream, &envelope).await?;

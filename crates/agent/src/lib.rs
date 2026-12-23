@@ -2,50 +2,76 @@
 //! changes to system files.
 
 pub mod accounts;
+pub mod areas;
 pub mod audit;
+pub mod command;
 pub mod config_writer;
 pub mod database;
 mod pam;
+pub mod problems;
 pub mod service;
-mod sessions;
-mod settings;
+pub mod sessions;
+pub mod settings;
 mod sign_in_limits;
 pub mod socket;
+pub mod stream;
+pub mod thresholds;
 
-use std::{path::Path, sync::Arc};
+use std::{
+    env,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
-use homepanel_protocol::SOCKET_PATH;
 use nix::unistd::User;
 
-use crate::{accounts::LinuxAccounts, database::Database, service::Service};
+use crate::{
+    accounts::LinuxAccounts,
+    areas::{Areas, Dependencies},
+    database::Database,
+    service::Service,
+};
 
-const DATABASE_PATH: &str = "/var/lib/homepanel/homepanel.db";
-const WEB_USER: &str = "homepanel";
+/// These have defaults for the installed panel. A development copy sets them to run
+/// beside it.
+const STATE_DIRECTORY: (&str, &str) = ("HOMEPANEL_STATE", "/var/lib/homepanel");
+const SOCKET: (&str, &str) = ("HOMEPANEL_SOCKET", homepanel_protocol::SOCKET_PATH);
+const WEB_USER: (&str, &str) = ("HOMEPANEL_WEB_USER", "homepanel");
 
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
-    #[error("the system user {WEB_USER} does not exist, run the installer")]
-    NoWebUser,
-    #[error("could not look up the system user {WEB_USER}: {0}")]
+    #[error("the system user {0} does not exist, run the installer")]
+    NoWebUser(String),
+    #[error("could not look up the web service's user: {0}")]
     WebUserLookup(nix::Error),
-    #[error("could not open {DATABASE_PATH}: {0}")]
+    #[error("could not open the database: {0}")]
     Database(#[from] database::DatabaseError),
-    #[error("could not listen on {SOCKET_PATH}: {0}")]
+    #[error("could not listen on the socket: {0}")]
     Socket(std::io::Error),
+}
+
+fn from_environment((name, default): (&str, &str)) -> String {
+    env::var(name).unwrap_or_else(|_| default.to_owned())
 }
 
 /// Runs until asked to stop. A request already being handled is finished first,
 /// because the runtime waits for blocking work, so a file change is never cut short.
 pub async fn run() -> Result<(), StartError> {
-    let web_user = User::from_name(WEB_USER)
+    let state_directory = PathBuf::from(from_environment(STATE_DIRECTORY));
+    let socket_path = from_environment(SOCKET);
+    let web_user_name = from_environment(WEB_USER);
+    let web_user = User::from_name(&web_user_name)
         .map_err(StartError::WebUserLookup)?
-        .ok_or(StartError::NoWebUser)?;
-    let database = Database::open(Path::new(DATABASE_PATH))?;
-    let service = Arc::new(Service::new(Arc::new(database), Box::new(LinuxAccounts)));
-    let listener =
-        socket::listen(Path::new(SOCKET_PATH), web_user.uid).map_err(StartError::Socket)?;
+        .ok_or(StartError::NoWebUser(web_user_name))?;
 
-    tracing::info!("agent ready on {SOCKET_PATH}");
+    let database = Arc::new(Database::open(&state_directory.join("homepanel.db"))?);
+    let areas = Areas::new(Dependencies::new(Arc::clone(&database), &state_directory));
+    let service = Arc::new(Service::new(database, Box::new(LinuxAccounts), areas));
+    let listener =
+        socket::listen(Path::new(&socket_path), web_user.uid).map_err(StartError::Socket)?;
+    service.areas().start();
+
+    tracing::info!("agent ready on {socket_path}");
 
     tokio::select! {
         () = socket::serve(listener, service, web_user.uid) => {}

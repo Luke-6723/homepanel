@@ -9,7 +9,7 @@ license = "MIT"
 repository = "https://github.com/Luke-6723/homepanel"
 
 [workspace.dependencies]
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 getrandom = "0.4.4"
 homepanel-agent = { path = "crates/agent" }
 homepanel-protocol = { path = "crates/protocol" }

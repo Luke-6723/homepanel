@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension, params};
 
 const MIGRATIONS: &[&str] = &["
     CREATE TABLE settings (
@@ -94,6 +94,41 @@ fn restrict_to_owner(path: &Path) -> std::io::Result<()> {
         .open(path)?;
 
     file.set_permissions(Permissions::from_mode(0o600))
+}
+
+impl Database {
+    /// Brings the tables of one area up to date. Each step runs once, in order, so
+    /// add steps at the end and never change one that has been released.
+    pub fn migrate_area(&self, area: &str, steps: &[&str]) -> Result<(), DatabaseError> {
+        let mut connection = self.lock();
+        connection.execute_batch(
+            "CREATE TABLE IF NOT EXISTS area_versions (
+                area TEXT PRIMARY KEY,
+                version INTEGER NOT NULL
+            ) STRICT",
+        )?;
+        let version: Option<i64> = connection
+            .query_row(
+                "SELECT version FROM area_versions WHERE area = ?1",
+                params![area],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let applied = usize::try_from(version.unwrap_or(0)).unwrap_or(0);
+
+        for (index, step) in steps.iter().enumerate().skip(applied) {
+            let transaction = connection.transaction()?;
+            transaction.execute_batch(step)?;
+            transaction.execute(
+                "INSERT INTO area_versions (area, version) VALUES (?1, ?2)
+                 ON CONFLICT (area) DO UPDATE SET version = excluded.version",
+                params![area, index as i64 + 1],
+            )?;
+            transaction.commit()?;
+        }
+
+        Ok(())
+    }
 }
 
 fn migrate(connection: &mut Connection) -> Result<(), DatabaseError> {

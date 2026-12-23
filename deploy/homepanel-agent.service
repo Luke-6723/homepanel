@@ -14,9 +14,10 @@ RuntimeDirectory=homepanel
 RuntimeDirectoryMode=0755
 StateDirectory=homepanel
 StateDirectoryMode=0700
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
+# Alerts need the network, and compose files may be in a home directory. A login shell,
+# a mount or anything that must outlive the agent runs in a unit of its own.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
 PrivateTmp=yes
-ProtectHome=yes
 ProtectClock=yes
 ProtectKernelModules=yes
 ProtectKernelTunables=yes

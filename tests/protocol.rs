@@ -11,6 +11,7 @@ async fn a_request_survives_the_trip() {
     let envelope = RequestEnvelope {
         session: Some(SessionToken::new("token".to_owned())),
         client_address: [192, 0, 2, 1].into(),
+        is_background: false,
         request: Request::EndSession { id: 7 },
     };
     let mut bytes = Vec::new();

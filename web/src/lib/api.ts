@@ -34,7 +34,10 @@ export class ApiError extends Error {
   }
 }
 
-/** Fires `sessionover` when the server says that the browser is no longer signed in. */
+/**
+ * Fires `sessionover` when the server says that the browser is no longer signed in, and
+ * `signedout` when the user chose to leave.
+ */
 export const sessionEvents = new EventTarget();
 
 export function toApiError(error: unknown): ApiError {
@@ -78,7 +81,10 @@ async function readError(response: Response): Promise<ApiError> {
 }
 
 async function read<T>(schema: z.ZodType<T>, response: Response): Promise<T> {
-  const body: unknown = await response.json().catch(() => null);
+  return parse(schema, await response.json().catch(() => null));
+}
+
+export function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body);
   if (!result.success) {
     throw new ApiError(UNREADABLE, 'The server sent an answer this page cannot read. Reload it.');
@@ -87,7 +93,11 @@ async function read<T>(schema: z.ZodType<T>, response: Response): Promise<T> {
   return result.data;
 }
 
-function withBody(method: 'POST' | 'PATCH', body: unknown): RequestInit {
+function withBody(method: ChangeMethod, body: unknown): RequestInit {
+  if (body === undefined) {
+    return { method };
+  }
+
   return {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -95,39 +105,76 @@ function withBody(method: 'POST' | 'PATCH', body: unknown): RequestInit {
   };
 }
 
-export async function fetchSession(): Promise<Session> {
-  return read(sessionSchema, await send('/session', {}));
+export type ChangeMethod = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/** What `useResource` passes to every load function. */
+export interface LoadOptions {
+  /** The page asked by itself, so this must not keep the session alive. */
+  isBackground?: boolean;
+}
+
+export async function getJson<T>(
+  schema: z.ZodType<T>,
+  path: string,
+  { isBackground = false }: LoadOptions = {},
+): Promise<T> {
+  const options: RequestInit = {};
+  if (isBackground) {
+    options.headers = { 'X-Homepanel-Background': '1' };
+  }
+
+  return read(schema, await send(path, options));
+}
+
+/** Asks for a change whose answer has a body. */
+export async function changeJson<T>(
+  schema: z.ZodType<T>,
+  method: ChangeMethod,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  return read(schema, await send(path, withBody(method, body)));
+}
+
+/** Asks for a change whose answer has no body. */
+export async function change(method: ChangeMethod, path: string, body?: unknown): Promise<void> {
+  await send(path, withBody(method, body));
+}
+
+export async function fetchSession(options?: LoadOptions): Promise<Session> {
+  return getJson(sessionSchema, '/session', options);
 }
 
 export async function signIn(username: string, password: string): Promise<Session> {
-  return read(sessionSchema, await send('/sign-in', withBody('POST', { username, password })));
+  return changeJson(sessionSchema, 'POST', '/sign-in', { username, password });
 }
 
 export async function signOut(): Promise<void> {
-  await send('/sign-out', { method: 'POST' });
+  await change('POST', '/sign-out');
+  sessionEvents.dispatchEvent(new Event('signedout'));
 }
 
-export async function fetchActiveSessions(): Promise<ActiveSession[]> {
-  return read(activeSessionsSchema, await send('/sessions', {}));
+export async function fetchActiveSessions(options?: LoadOptions): Promise<ActiveSession[]> {
+  return getJson(activeSessionsSchema, '/sessions', options);
 }
 
 export async function endSession(id: number): Promise<void> {
-  await send(`/sessions/${String(id)}`, { method: 'DELETE' });
+  await change('DELETE', `/sessions/${String(id)}`);
 }
 
-export async function fetchSettings(): Promise<Settings> {
-  return read(settingsSchema, await send('/settings', {}));
+export async function fetchSettings(options?: LoadOptions): Promise<Settings> {
+  return getJson(settingsSchema, '/settings', options);
 }
 
-export async function changeSettings(change: Partial<Settings>): Promise<Settings> {
-  return read(settingsSchema, await send('/settings', withBody('PATCH', change)));
+export async function changeSettings(settings: Partial<Settings>): Promise<Settings> {
+  return changeJson(settingsSchema, 'PATCH', '/settings', settings);
 }
 
-export async function fetchAudit(before?: number): Promise<AuditPage> {
+export async function fetchAudit(before?: number, options?: LoadOptions): Promise<AuditPage> {
   let path = '/audit';
   if (before !== undefined) {
     path += `?before=${String(before)}`;
   }
 
-  return read(auditPageSchema, await send(path, {}));
+  return getJson(auditPageSchema, path, options);
 }

@@ -38,3 +38,11 @@ path = "../../tests/config_writer.rs"
 [[test]]
 name = "linux_accounts"
 path = "../../tests/linux_accounts.rs"
+
+[[test]]
+name = "agent_stream"
+path = "../../tests/agent_stream.rs"
+
+[[test]]
+name = "command"
+path = "../../tests/command.rs"

@@ -8,6 +8,7 @@ const SECONDS_PER_HOUR: i64 = 60 * 60;
 /// Writing on every request is needless when the period is counted in hours.
 const TOUCH_INTERVAL_SECONDS: i64 = 60;
 
+#[derive(Clone)]
 pub struct Session {
     pub id: i64,
     pub username: String,
@@ -49,6 +50,17 @@ pub fn find(
         .optional()?;
 
     Ok(session)
+}
+
+/// Whether the session still exists, for work that goes on without new requests.
+pub fn is_open(connection: &Connection, id: i64) -> Result<bool, DatabaseError> {
+    let is_open = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ?1)",
+        params![id],
+        |row| row.get(0),
+    )?;
+
+    Ok(is_open)
 }
 
 pub fn touch(connection: &Connection, id: i64, now: i64) -> Result<(), DatabaseError> {

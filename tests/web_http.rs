@@ -15,6 +15,7 @@ use axum::{
 };
 use homepanel_agent::{
     accounts::{Accounts, PasswordCheck},
+    areas::{Areas, Dependencies},
     database::Database,
     service::Service,
     socket,
@@ -64,8 +65,9 @@ impl Panel {
     fn start() -> Self {
         let folder = TempDir::new().unwrap();
         let socket_path = folder.path().join("agent.sock");
-        let database = Database::open(&folder.path().join("test.db")).unwrap();
-        let service = Service::new(Arc::new(database), Box::new(OneAdmin))
+        let database = Arc::new(Database::open(&folder.path().join("test.db")).unwrap());
+        let areas = Areas::new(Dependencies::new(Arc::clone(&database), folder.path()));
+        let service = Service::new(Arc::clone(&database), Box::new(OneAdmin), areas)
             .with_failed_sign_in_duration(Duration::ZERO);
         let listener = socket::listen(&socket_path, Uid::current()).unwrap();
         tokio::spawn(socket::serve(listener, Arc::new(service), Uid::current()));
@@ -307,12 +309,17 @@ async fn every_answer_carries_the_security_headers() {
 
 #[test]
 fn the_service_starts_only_on_loopback_behind_https() {
-    let config = Config::parse("https://Panel.Example.com/", "127.0.0.1:9180").unwrap();
+    let config = Config::parse(
+        "https://Panel.Example.com/",
+        "127.0.0.1:9180",
+        "/run/test.sock",
+    )
+    .unwrap();
     assert_eq!(config.origin, ORIGIN);
 
     for listen in ["0.0.0.0:9180", "192.0.2.1:9180", "9180"] {
         assert_eq!(
-            Config::parse(ORIGIN, listen).unwrap_err(),
+            Config::parse(ORIGIN, listen, "/run/test.sock").unwrap_err(),
             ConfigError::Listen
         );
     }
@@ -323,7 +330,7 @@ fn the_service_starts_only_on_loopback_behind_https() {
         "",
     ] {
         assert_eq!(
-            Config::parse(origin, "127.0.0.1:9180").unwrap_err(),
+            Config::parse(origin, "127.0.0.1:9180", "/run/test.sock").unwrap_err(),
             ConfigError::Origin
         );
     }

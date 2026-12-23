@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { toApiError } from './api';
-import type { ApiError } from './api';
+import type { ApiError, LoadOptions } from './api';
 
 const RETRY_DELAY_MS = 5000;
 
@@ -12,20 +12,29 @@ export interface Resource<T> {
 }
 
 /**
- * Loads data when the component appears. `load` must be a stable function. The last
- * data stays available after an error, and a lost connection is retried by itself.
+ * Loads data when the component appears, and again every `refreshMs` if given. `load`
+ * must be a stable function. The last data stays available after an error, and a lost
+ * connection is retried by itself.
  */
-export function useResource<T>(load: () => Promise<T>): Resource<T> {
+export function useResource<T>(
+  load: (options: LoadOptions) => Promise<T>,
+  refreshMs?: number,
+): Resource<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const reload = useCallback(() => {
+  const isBackground = useRef(false);
+  const start = useCallback((byPage: boolean) => {
+    isBackground.current = byPage;
     setAttempt((current) => current + 1);
   }, []);
+  const reload = useCallback(() => {
+    start(false);
+  }, [start]);
 
   useEffect(() => {
     let isCurrent = true;
-    load().then(
+    load({ isBackground: isBackground.current }).then(
       (loaded) => {
         if (isCurrent) {
           setData(loaded);
@@ -45,15 +54,21 @@ export function useResource<T>(load: () => Promise<T>): Resource<T> {
   }, [load, attempt]);
 
   useEffect(() => {
-    if (error?.isDisconnected !== true) {
+    let delay = refreshMs;
+    if (error?.isDisconnected === true) {
+      delay = RETRY_DELAY_MS;
+    }
+    if (delay === undefined) {
       return undefined;
     }
-    const timer = setTimeout(reload, RETRY_DELAY_MS);
+    const timer = setInterval(() => {
+      start(true);
+    }, delay);
 
     return () => {
-      clearTimeout(timer);
+      clearInterval(timer);
     };
-  }, [error, reload]);
+  }, [error, refreshMs, start]);
 
   return { data, error, reload };
 }

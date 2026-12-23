@@ -57,7 +57,8 @@ pub fn save(
     Ok(changes)
 }
 
-fn read<T: DeserializeOwned>(
+/// Areas keep their own settings here too, under names that start with the area.
+pub fn read<T: DeserializeOwned>(
     connection: &Connection,
     name: &str,
 ) -> Result<Option<T>, DatabaseError> {
@@ -75,7 +76,11 @@ fn read<T: DeserializeOwned>(
     Ok(Some(serde_json::from_str(&value)?))
 }
 
-fn write(connection: &Connection, name: &str, value: &impl Serialize) -> Result<(), DatabaseError> {
+pub fn write(
+    connection: &Connection,
+    name: &str,
+    value: &impl Serialize,
+) -> Result<(), DatabaseError> {
     connection.execute(
         "INSERT INTO settings (name, value) VALUES (?1, ?2)
          ON CONFLICT (name) DO UPDATE SET value = excluded.value",

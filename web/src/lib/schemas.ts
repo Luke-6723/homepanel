@@ -35,7 +35,7 @@ export const auditPageSchema = z.object({
       at: z.number(),
       username: z.string().nullable(),
       client_address: z.string(),
-      action: z.enum(['sign_in', 'sign_out', 'end_session', 'change_setting', 'change_file']),
+      action: z.enum(['sign_in', 'sign_out', 'end_session', 'change_setting', 'change_file', 'perform']),
       target: z.string(),
       result: z.enum(['succeeded', 'failed']),
       detail: z.string(),
@@ -44,6 +44,28 @@ export const auditPageSchema = z.object({
   has_more: z.boolean(),
   failures_last_day: z.number(),
 });
+
+export const problemsSchema = z.array(
+  z.object({
+    kind: z.enum([
+      'disk_health',
+      'disk_space',
+      'temperature',
+      'failed_unit',
+      'stopped_container',
+      'security_updates',
+      'reboot_needed',
+      'no_redundancy',
+      'no_alert_channel',
+      'alert_delivery',
+      'remote_access',
+    ]),
+    subject: z.string(),
+    severity: z.enum(['failed', 'warning']),
+    title: z.string(),
+    detail: z.string(),
+  }),
+);
 
 export const errorSchema = z.object({
   code: z.string(),
@@ -56,4 +78,5 @@ export type Session = z.infer<typeof sessionSchema>;
 export type ActiveSession = z.infer<typeof activeSessionsSchema>[number];
 export type Settings = z.infer<typeof settingsSchema>;
 export type AuditPage = z.infer<typeof auditPageSchema>;
+export type Problem = z.infer<typeof problemsSchema>[number];
 export type AuditEntry = AuditPage['entries'][number];

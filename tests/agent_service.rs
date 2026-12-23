@@ -11,6 +11,7 @@ use std::{
 
 use homepanel_agent::{
     accounts::{Accounts, PasswordCheck},
+    areas::{Areas, Dependencies},
     database::Database,
     service::Service,
 };
@@ -71,10 +72,11 @@ impl Panel {
 
     fn with(accounts: FakeAccounts, failed_sign_in_duration: Duration) -> Self {
         let folder = TempDir::new().unwrap();
-        let database = Database::open(&folder.path().join("test.db")).unwrap();
+        let database = Arc::new(Database::open(&folder.path().join("test.db")).unwrap());
         let now = Arc::new(AtomicI64::new(1_000_000));
         let clock = Arc::clone(&now);
-        let service = Service::new(Arc::new(database), Box::new(accounts.clone()))
+        let areas = Areas::new(Dependencies::new(Arc::clone(&database), folder.path()));
+        let service = Service::new(database, Box::new(accounts.clone()), areas)
             .with_clock(Box::new(move || clock.load(Ordering::Relaxed)))
             .with_failed_sign_in_duration(failed_sign_in_duration);
 
@@ -99,6 +101,7 @@ impl Panel {
         let response = self.service.handle(RequestEnvelope {
             session: None,
             client_address: from.parse().unwrap(),
+            is_background: false,
             request: Request::SignIn {
                 username: username.to_owned(),
                 password: Password::new(password.to_owned()),
@@ -115,6 +118,7 @@ impl Panel {
         self.service.handle(RequestEnvelope {
             session: Some(token.clone()),
             client_address: HOME.parse().unwrap(),
+            is_background: false,
             request,
         })
     }
@@ -284,6 +288,7 @@ fn nothing_but_signing_in_works_without_a_session() {
         let result = panel.service.handle(RequestEnvelope {
             session: None,
             client_address: HOME.parse().unwrap(),
+            is_background: false,
             request,
         });
         assert_eq!(result.unwrap_err(), AgentError::SessionRequired);
@@ -307,6 +312,25 @@ fn a_session_ends_after_twelve_hours_without_use() {
     panel.wait(12 * HOUR);
     let error = panel.send(&token, Request::CurrentSession).unwrap_err();
     assert_eq!(error, AgentError::SessionRequired);
+}
+
+#[test]
+fn background_requests_do_not_keep_a_session_alive() {
+    let panel = Panel::new();
+    let token = panel.sign_in("alice", "correct", HOME).unwrap();
+    let refresh = || {
+        panel.service.handle(RequestEnvelope {
+            session: Some(token.clone()),
+            client_address: HOME.parse().unwrap(),
+            is_background: true,
+            request: Request::CurrentSession,
+        })
+    };
+
+    panel.wait(11 * HOUR);
+    assert!(refresh().is_ok());
+    panel.wait(HOUR);
+    assert_eq!(refresh().unwrap_err(), AgentError::SessionRequired);
 }
 
 #[test]

@@ -31,4 +31,4 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
-      - run: shellcheck deploy/install.sh
+      - run: shellcheck deploy/*.sh tests/check.sh

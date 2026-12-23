@@ -1,5 +1,10 @@
 # Example nginx site for homepanel. The installer fills in the @...@ values when it
 # is given --certificate and --certificate-key.
+map $http_upgrade $homepanel_connection {
+    default upgrade;
+    "" "";
+}
+
 server {
     listen 443 ssl;
     server_name @HOSTNAME@;
@@ -17,6 +22,8 @@ server {
         proxy_pass http://127.0.0.1:9180;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $homepanel_connection;
         # homepanel trusts this for sign-in limits, so it must always be set here.
         proxy_set_header X-Real-IP $remote_addr;
         proxy_read_timeout 60s;

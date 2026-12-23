@@ -1,6 +1,9 @@
 use axum::{
     Json,
-    extract::rejection::{JsonRejection, PathRejection, QueryRejection},
+    extract::{
+        rejection::{JsonRejection, PathRejection, QueryRejection},
+        ws::rejection::WebSocketUpgradeRejection,
+    },
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -67,6 +70,12 @@ impl ApiError {
             "not_found",
             "There is nothing at this address.",
         )
+    }
+
+    /// The agent answered with a message that does not fit the request.
+    pub fn unexpected_answer() -> Self {
+        tracing::error!("the agent sent an unexpected answer");
+        Self::internal()
     }
 
     pub fn internal() -> Self {
@@ -200,6 +209,12 @@ impl From<PathRejection> for ApiError {
 
 impl From<QueryRejection> for ApiError {
     fn from(rejection: QueryRejection) -> Self {
+        Self::invalid_input(rejection.body_text())
+    }
+}
+
+impl From<WebSocketUpgradeRejection> for ApiError {
+    fn from(rejection: WebSocketUpgradeRejection) -> Self {
         Self::invalid_input(rejection.body_text())
     }
 }

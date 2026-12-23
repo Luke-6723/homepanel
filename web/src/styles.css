@@ -12,6 +12,10 @@
   --focus: #b9c8ff;
   --failed-text: #ffd0c5;
   --failed-back: #5a2018;
+  --warning-text: #ffe08a;
+  --warning-back: #4b3a0c;
+  --usage: #8aa5ff;
+  --usage-track: #3d4048;
   --control-height: 40px;
   --bar-height: 0px;
   --heading-font: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
@@ -34,6 +38,10 @@
   --focus: #1d3fbb;
   --failed-text: #8a1f0b;
   --failed-back: #fbe3dd;
+  --warning-text: #694700;
+  --warning-back: #fdf0c8;
+  --usage: #1d3fbb;
+  --usage-track: #dde1ea;
 
   color-scheme: light;
 }
@@ -91,7 +99,9 @@ h2:focus {
 }
 
 button,
-input:not([type='radio']) {
+input:not([type='radio'], [type='checkbox']),
+select,
+textarea {
   min-height: var(--control-height);
   padding: 0 14px;
   border: 1px solid var(--control-border);
@@ -113,6 +123,16 @@ button.primary {
   border-color: var(--primary);
   background: var(--primary);
   color: #ffffff;
+}
+
+button.danger {
+  border-color: var(--failed-text);
+  background: var(--failed-back);
+  color: var(--failed-text);
+}
+
+button.danger[aria-disabled='true'] {
+  cursor: not-allowed;
 }
 
 button.fit {
@@ -213,6 +233,7 @@ pre {
 .sidebar-links a {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   min-height: var(--control-height);
   padding: 0 12px;
   border-radius: 6px;
@@ -314,10 +335,76 @@ pre {
   white-space: nowrap;
 }
 
+.tag.warning {
+  border-color: var(--warning-back);
+  background: var(--warning-back);
+  color: var(--warning-text);
+}
+
 .tag.failed {
   border-color: var(--failed-back);
   background: var(--failed-back);
   color: var(--failed-text);
+}
+
+.count {
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--failed-back);
+  color: var(--failed-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.usage {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--usage-track);
+}
+
+.usage > span {
+  display: block;
+  height: 100%;
+  background: var(--usage);
+}
+
+.link-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  border-bottom: 1px solid var(--row-line);
+  color: var(--text);
+  text-decoration: none;
+}
+
+dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
 }
 
 .notice {
@@ -381,7 +468,9 @@ pre {
   }
 
   button,
-  input:not([type='radio']) {
+  input:not([type='radio'], [type='checkbox']),
+  select,
+  textarea {
     font-size: 16px;
   }
 

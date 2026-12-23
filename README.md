@@ -68,12 +68,8 @@ cargo build --release
 sudo deploy/install.sh --hostname panel.example.com
 ```
 
-Checks:
-
-```sh
-npm run lint && npm run typecheck && npm test
-cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
-```
+`tests/check.sh` runs every check. `deploy/dev.sh NAME PORT` runs a development copy beside
+an installed panel. [docs/AREAS.md](docs/AREAS.md) explains how to add to the panel.
 
 ## Licence
 

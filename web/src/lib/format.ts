@@ -13,6 +13,7 @@ const succeeded: Record<AuditEntry['action'], (who: string, target: string) => s
   end_session: (who, target) => `${who} ended a session of ${target}`,
   change_setting: (who, target) => `${who} changed ${settingNames[target] ?? target}`,
   change_file: (who, target) => `${who} changed ${target}`,
+  perform: (who, target) => `${who} asked to ${target}`,
 };
 
 const failed: Record<AuditEntry['action'], (who: string, target: string) => string> = {
@@ -21,6 +22,7 @@ const failed: Record<AuditEntry['action'], (who: string, target: string) => stri
   end_session: (who, target) => `${who} could not end a session of ${target}`,
   change_setting: (who, target) => `${who} could not change ${settingNames[target] ?? target}`,
   change_file: (who, target) => `${who} could not change ${target}`,
+  perform: (who, target) => `${who} could not ${target}`,
 };
 
 const sentences = { succeeded, failed };
@@ -37,6 +39,25 @@ export function describeEntry(entry: AuditEntry): string {
   const who = entry.username ?? 'an unknown user';
 
   return sentences[entry.result][entry.action](who, entry.target);
+}
+
+const BYTES_PER_STEP = 1000;
+const byteUnits = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
+
+/** Decimal units, as printed on disks. */
+export function formatBytes(bytes: number): string {
+  let value = bytes;
+  let step = 0;
+  while (value >= BYTES_PER_STEP && step < byteUnits.length - 1) {
+    value /= BYTES_PER_STEP;
+    step += 1;
+  }
+
+  let digits = 0;
+  if (step > 0 && value < 10) {
+    digits = 1;
+  }
+  return `${value.toFixed(digits)} ${byteUnits[step] ?? ''}`;
 }
 
 /** `count` with the right form of the noun, for example "1 session" or "2 sessions". */

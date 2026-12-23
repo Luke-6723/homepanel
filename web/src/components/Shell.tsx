@@ -1,31 +1,53 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 
+import type { Area } from '../areas/area';
+import { areas, moreAreas, phoneAreas } from '../areas/registry';
 import { signOut, toApiError } from '../lib/api';
 import type { ApiError } from '../lib/api';
 import type { Session } from '../lib/schemas';
 import { ErrorNotice } from './ErrorNotice';
 
-const areas = [
-  { path: '/activity', name: 'Activity' },
-  { path: '/settings', name: 'Settings' },
-];
+const bottomBarSize = 5;
 
-interface ShellProps {
-  session: Session;
-  onSignedOut: () => void;
-}
+function NavigationLink({ area }: { area: Area }): ReactNode {
+  const { path, name, Badge } = area;
 
-function AreaLinks(): ReactNode {
-  return areas.map((area) => (
-    <NavLink key={area.path} to={area.path}>
-      {area.name}
+  return (
+    <NavLink to={`/${path}`}>
+      {name}
+      {Badge !== undefined && <Badge />}
     </NavLink>
-  ));
+  );
 }
 
-export function Shell({ session, onSignedOut }: ShellProps): ReactNode {
+function BottomBar({ currentPath }: { currentPath: string }): ReactNode {
+  const isUnderMore = moreAreas.some((area) => area.path === currentPath);
+  const needsMore = areas.length > bottomBarSize;
+  let shown = phoneAreas;
+  if (!needsMore) {
+    shown = areas;
+  }
+
+  return (
+    <nav className="bottom-bar" aria-label="Main">
+      {shown.map((area) => (
+        <NavigationLink key={area.path} area={area} />
+      ))}
+      {needsMore && (
+        <Link
+          to="/more"
+          {...((isUnderMore || currentPath === 'more') && { 'aria-current': 'page' })}
+        >
+          More
+        </Link>
+      )}
+    </nav>
+  );
+}
+
+export function Shell({ session }: { session: Session }): ReactNode {
   const { pathname } = useLocation();
   const shownPath = useRef(pathname);
   const content = useRef<HTMLElement>(null);
@@ -41,7 +63,7 @@ export function Shell({ session, onSignedOut }: ShellProps): ReactNode {
   }, [pathname]);
 
   const leave = (): void => {
-    signOut().then(onSignedOut, (reason: unknown) => {
+    signOut().catch((reason: unknown) => {
       setError(toApiError(reason));
     });
   };
@@ -57,7 +79,9 @@ export function Shell({ session, onSignedOut }: ShellProps): ReactNode {
           <span>{session.server_name}</span>
         </div>
         <nav className="sidebar-links" aria-label="Main">
-          <AreaLinks />
+          {areas.map((area) => (
+            <NavigationLink key={area.path} area={area} />
+          ))}
         </nav>
         <div className="account">
           <p>
@@ -73,9 +97,7 @@ export function Shell({ session, onSignedOut }: ShellProps): ReactNode {
         {error !== null && <ErrorNotice error={error} />}
         <Outlet />
       </main>
-      <nav className="bottom-bar" aria-label="Main">
-        <AreaLinks />
-      </nav>
+      <BottomBar currentPath={pathname.split('/')[1] ?? ''} />
     </div>
   );
 }

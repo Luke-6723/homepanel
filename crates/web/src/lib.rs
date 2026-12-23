@@ -2,17 +2,18 @@
 
 mod agent_client;
 mod api;
+mod areas;
 mod assets;
+mod caller;
 mod client_address;
 mod config;
 mod cookie;
 mod error;
 mod guard;
 
-use std::{io, net::SocketAddr, path::Path, sync::Arc};
+use std::{io, net::SocketAddr, sync::Arc};
 
 use axum::{Router, middleware};
-use homepanel_protocol::SOCKET_PATH;
 use tokio::{
     net::TcpListener,
     signal::unix::{SignalKind, signal},
@@ -56,7 +57,7 @@ pub fn router(agent: AgentClient, origin: &str) -> Router {
 
 pub async fn run() -> Result<(), StartError> {
     let config = Config::from_environment()?;
-    let app = router(AgentClient::new(Path::new(SOCKET_PATH)), &config.origin);
+    let app = router(AgentClient::new(&config.socket), &config.origin);
     let listener = TcpListener::bind(config.listen).await?;
     let mut terminate = signal(SignalKind::terminate())?;
 

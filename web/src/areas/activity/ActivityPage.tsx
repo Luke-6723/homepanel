@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ErrorNotice } from '../components/ErrorNotice';
-import { PageTitle } from '../components/PageTitle';
-import { ResourceView } from '../components/ResourceView';
-import { Time } from '../components/Time';
-import { fetchAudit, toApiError } from '../lib/api';
-import type { ApiError } from '../lib/api';
-import { countOf, describeEntry } from '../lib/format';
-import type { AuditEntry, AuditPage } from '../lib/schemas';
-import { useResource } from '../lib/useResource';
+import { ErrorNotice } from '../../components/ErrorNotice';
+import { PageTitle } from '../../components/PageTitle';
+import { ResourceView } from '../../components/ResourceView';
+import { Time } from '../../components/Time';
+import { fetchAudit, toApiError } from '../../lib/api';
+import type { ApiError, LoadOptions } from '../../lib/api';
+import { countOf, describeEntry } from '../../lib/format';
+import type { AuditEntry, AuditPage } from '../../lib/schemas';
+import { useResource } from '../../lib/useResource';
 
 function titleFor(page: AuditPage | null): string {
   if (page === null) {
@@ -123,7 +123,7 @@ function EntryList({ firstPage }: { firstPage: AuditPage }): ReactNode {
 }
 
 export function ActivityPage(): ReactNode {
-  const loadFirstPage = useCallback(() => fetchAudit(), []);
+  const loadFirstPage = useCallback((options: LoadOptions) => fetchAudit(undefined, options), []);
   const audit = useResource(loadFirstPage);
 
   return (
