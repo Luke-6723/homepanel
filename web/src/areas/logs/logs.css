@@ -1,0 +1,37 @@
+.log-filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.log {
+  table-layout: fixed;
+}
+
+.log-time {
+  width: 200px;
+}
+
+.log-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.log-message {
+  display: block;
+  font:
+    13px/1.5 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 760px) {
+  .log-time {
+    width: 100px;
+  }
+}

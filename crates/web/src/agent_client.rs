@@ -52,12 +52,13 @@ impl AgentClient {
         &self,
         session: Option<SessionToken>,
         client_address: IpAddr,
+        is_background: bool,
         request: AreaStreamRequest,
     ) -> Result<AgentStream, CallError> {
         let envelope = RequestEnvelope {
             session,
             client_address,
-            is_background: true,
+            is_background,
             request: Request::OpenStream(request),
         };
         let (_, stream) = self.exchange(&envelope).await?;

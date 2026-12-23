@@ -2,13 +2,13 @@
 
 pub mod alerts;
 pub mod docker;
-mod logs;
+pub mod logs;
 pub mod metrics;
 pub mod remote_access;
-mod services;
+pub mod services;
 pub mod shares;
 pub mod storage;
-mod terminal;
+pub mod terminal;
 pub mod updates;
 
 use std::{

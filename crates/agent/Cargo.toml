@@ -7,6 +7,7 @@ repository.workspace = true
 
 [dependencies]
 base64.workspace = true
+futures-util.workspace = true
 getrandom.workspace = true
 homepanel-protocol.workspace = true
 lettre.workspace = true
@@ -25,6 +26,7 @@ tokio.workspace = true
 tracing.workspace = true
 ureq.workspace = true
 x25519-dalek.workspace = true
+zbus.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
@@ -89,3 +91,14 @@ path = "../../tests/docker.rs"
 [[test]]
 name = "docker_files"
 path = "../../tests/docker_files.rs"
+
+name = "services"
+path = "../../tests/services.rs"
+
+[[test]]
+name = "logs"
+path = "../../tests/logs.rs"
+
+[[test]]
+name = "terminal"
+path = "../../tests/terminal.rs"

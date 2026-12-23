@@ -10,6 +10,7 @@ use homepanel_protocol::{
     Request, Response, SessionToken, StreamMessage,
     areas::{AreaRequest, AreaResponse, AreaStreamRequest},
 };
+use serde::de::DeserializeOwned;
 use tokio::time::{self, Duration};
 
 use crate::{
@@ -87,11 +88,39 @@ impl Caller {
         let stream = self
             .state
             .agent
-            .open_stream(self.session, self.client_address.0, request)
+            .open_stream(self.session, self.client_address.0, true, request)
             .await
             .map_err(|error| to_api_error(error, has_cookie))?;
 
         Ok(upgrade.on_upgrade(move |socket| pass_messages(socket, stream)))
+    }
+}
+
+impl Caller {
+    /// Opens a stream for one JSON answer. Unlike a request, the work stops when the
+    /// browser does not wait for it, so this suits an answer that can take long.
+    pub async fn first_message<T: DeserializeOwned>(
+        self,
+        request: AreaStreamRequest,
+    ) -> Result<T, ApiError> {
+        let has_cookie = self.session.is_some();
+        let mut stream = self
+            .state
+            .agent
+            .open_stream(
+                self.session,
+                self.client_address.0,
+                self.is_background,
+                request,
+            )
+            .await
+            .map_err(|error| to_api_error(error, has_cookie))?;
+
+        let Some(StreamMessage::Text(text)) = stream.from_agent.recv().await else {
+            return Err(ApiError::unexpected_answer());
+        };
+
+        serde_json::from_str(&text).map_err(|_| ApiError::unexpected_answer())
     }
 }
 

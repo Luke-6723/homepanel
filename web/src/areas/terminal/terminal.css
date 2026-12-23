@@ -1,0 +1,75 @@
+.terminal-area {
+  --terminal-height: calc(100dvh - 150px);
+
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: var(--terminal-height);
+  min-height: 320px;
+}
+
+.terminal-area.with-keyboard {
+  height: calc(var(--visible-height) - 8px);
+  min-height: 0;
+  scroll-margin-top: 4px;
+}
+
+.terminal-area.with-keyboard .terminal-actions,
+.terminal-area.with-keyboard .terminal-hint {
+  display: none;
+}
+
+.terminal-screen {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow: hidden;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+}
+
+.terminal-screen:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.terminal-screen .xterm-helper-textarea {
+  min-height: 0;
+}
+
+.terminal-screen .xterm .xterm-scrollable-element > .scrollbar > .slider {
+  background: var(--control-border);
+}
+
+.terminal-keys {
+  display: none;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.terminal-keys button {
+  padding: 0;
+}
+
+.terminal-keys button[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+@media (pointer: coarse) {
+  .terminal-keys {
+    display: grid;
+  }
+
+  .terminal-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .terminal-area {
+    --terminal-height: calc(100dvh - 220px);
+  }
+}

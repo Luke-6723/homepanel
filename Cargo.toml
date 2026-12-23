@@ -12,6 +12,7 @@ repository = "https://github.com/Luke-6723/homepanel"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 base64 = "0.23"
 base64 = "0.22.1"
+futures-util = { version = "0.3.31", default-features = false }
 getrandom = "0.4.4"
 homepanel-agent = { path = "crates/agent" }
 homepanel-protocol = { path = "crates/protocol" }
@@ -26,18 +27,20 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust-embed = "8.14.0"
 rustls = { version = "0.23.49", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 rustix = { version = "1.1.7", features = ["fs"] }
+rustix = { version = "1.1.7", features = ["pty", "termios"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 similar = "3.3.0"
 tempfile = "3.27.0"
 thiserror = "2.0.23"
-tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tower = { version = "0.5.3", features = ["util"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 ureq = { version = "3.6.0", default-features = false, features = ["json", "platform-verifier", "rustls-no-provider"] }
 x25519-dalek = { version = "3.0.0", features = ["static_secrets", "zeroize"] }
+zbus = { version = "6.8.0", default-features = false, features = ["proxy", "tokio"] }
 zeroize = { version = "1.9.2", features = ["derive", "std"] }
 
 [workspace.lints.rust]
