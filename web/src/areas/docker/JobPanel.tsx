@@ -10,6 +10,8 @@ const statusTexts: Record<JobSummary['status'], string> = {
   running: 'In progress. It goes on if you leave this page.',
   succeeded: 'Done',
   failed: 'Failed. The end of the output says why.',
+  interrupted:
+    'Interrupted, because homepanel stopped while it was running. Part of it may be done. Check the containers below, then do it again.',
 };
 
 export function JobPanel({ job }: { job: JobSummary }): ReactNode {

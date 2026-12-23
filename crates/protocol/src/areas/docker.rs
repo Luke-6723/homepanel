@@ -238,6 +238,8 @@ pub enum JobStatus {
     Running,
     Succeeded,
     Failed,
+    /// homepanel stopped while it was running, so part of it may be done.
+    Interrupted,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

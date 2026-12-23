@@ -31,11 +31,15 @@ export function RemoveStackDialog({ stack, path, onClose }: RemoveStackDialogPro
     <ConfirmDialog
       title={`Remove stack ${stack}?`}
       action="Remove stack"
-      {...(deletesVolumes && { expected: stack })}
+      expected={stack}
       onConfirm={remove}
       onClose={onClose}
     >
-      <p>Its containers and networks are removed. The files next to {path} stay.</p>
+      <p>
+        Its containers and networks are removed. Files that a container wrote outside its volumes
+        and mounted folders are lost. This cannot be undone.
+      </p>
+      <p>The files next to {path} stay.</p>
       <ResourceView resource={detail}>
         {() => (
           <>
@@ -43,7 +47,7 @@ export function RemoveStackDialog({ stack, path, onClose }: RemoveStackDialogPro
             {volumes.length > 0 && !deletesVolumes && <p>Its volumes are kept.</p>}
             {deletesVolumes && (
               <>
-                <p>Everything in these volumes will be lost. This cannot be undone.</p>
+                <p>Everything in these volumes will be lost too.</p>
                 <ul className="docker-names">
                   {volumes.map((volume) => (
                     <li key={volume}>

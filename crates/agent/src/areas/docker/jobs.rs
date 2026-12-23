@@ -15,17 +15,26 @@ use homepanel_protocol::{
 };
 use tokio::sync::watch;
 
-use crate::service::unix_time;
+use super::job_records::{InterruptedJob, JobRecords};
+use crate::{audit::Actor, service::unix_time};
 
 const MAX_OUTPUT_BYTES: usize = 64 * 1024;
 const MAX_FINISHED: usize = 20;
 /// Ends a tool that hangs, because nothing else can be done with its stack meanwhile.
 const TIME_LIMIT: &str = "2h";
 const TIME_LIMIT_EXIT_CODE: i32 = 124;
+const LOST_OUTPUT: &str = "homepanel stopped while this was running, so its output is lost.\n";
 
-#[derive(Default)]
 pub struct Jobs {
     known: Mutex<Vec<Arc<watch::Sender<Job>>>>,
+    records: Arc<JobRecords>,
+}
+
+pub struct NewJob<'a> {
+    /// Completes "asked to", for example "start stack media".
+    pub title: &'a str,
+    pub stack: &'a str,
+    pub actor: &'a Actor,
 }
 
 /// Where a job writes what the user sees.
@@ -35,15 +44,30 @@ pub struct JobOutput {
 }
 
 impl Jobs {
-    /// Starts `work` on a thread of its own. `finished` learns whether it worked.
+    pub fn new(records: JobRecords) -> Self {
+        let interrupted = records.interrupted().unwrap_or_else(|error| {
+            tracing::error!("could not read which jobs were interrupted: {error}");
+            Vec::new()
+        });
+        let known = (1..)
+            .zip(interrupted)
+            .map(|(id, job)| Arc::new(watch::Sender::new(describe_interrupted(id, job))));
+
+        Self {
+            known: Mutex::new(known.collect()),
+            records: Arc::new(records),
+        }
+    }
+
+    /// Starts `work` on a thread of its own. `finished` runs when the result can be seen.
     pub fn start(
         &self,
-        title: String,
-        stack: &str,
+        new: &NewJob<'_>,
         hide: Box<dyn Fn(&str) -> String + Send>,
         work: impl FnOnce(&JobOutput) -> Result<(), String> + Send + 'static,
-        finished: impl FnOnce(bool) + Send + 'static,
+        finished: impl FnOnce() + Send + 'static,
     ) -> Result<u64, AgentError> {
+        let stack = new.stack;
         let mut known = self.lock();
         let is_busy = known.iter().any(|job| {
             let summary = &job.borrow().summary;
@@ -56,13 +80,16 @@ impl Jobs {
         }
 
         let id = known.last().map_or(1, |job| job.borrow().summary.id + 1);
+        let started_at = unix_time();
+        self.records
+            .begin(new.actor, stack, new.title, started_at)?;
         let job = Arc::new(watch::Sender::new(Job {
             summary: JobSummary {
                 id,
-                title,
+                title: new.title.to_owned(),
                 stack: Some(stack.to_owned()),
                 status: JobStatus::Running,
-                started_at: unix_time(),
+                started_at,
             },
             output: String::new(),
         }));
@@ -71,14 +98,19 @@ impl Jobs {
         drop(known);
 
         let output = JobOutput { job, hide };
+        let records = Arc::clone(&self.records);
+        let stack = stack.to_owned();
         thread::spawn(move || {
             let result = work(&output);
             let is_success = result.is_ok();
             if let Err(message) = result {
                 output.line(&message);
             }
+            if let Err(error) = records.end(&stack) {
+                tracing::error!("could not record the end of a job: {error}");
+            }
             output.finish(is_success);
-            finished(is_success);
+            finished();
         });
 
         Ok(id)
@@ -100,6 +132,19 @@ impl Jobs {
 
     fn lock(&self) -> MutexGuard<'_, Vec<Arc<watch::Sender<Job>>>> {
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn describe_interrupted(id: u64, job: InterruptedJob) -> Job {
+    Job {
+        summary: JobSummary {
+            id,
+            title: job.title,
+            stack: Some(job.stack),
+            status: JobStatus::Interrupted,
+            started_at: job.started_at,
+        },
+        output: LOST_OUTPUT.to_owned(),
     }
 }
 

@@ -25,12 +25,25 @@ use crate::{
     settings,
 };
 
-const TABLES: &[&str] = &["
+const TABLES: &[&str] = &[
+    "
     CREATE TABLE docker_stacks (
         name TEXT PRIMARY KEY,
         path TEXT NOT NULL UNIQUE
     ) STRICT;
-"];
+",
+    "
+    CREATE TABLE docker_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        stack TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        username TEXT,
+        client_address TEXT NOT NULL,
+        is_interrupted INTEGER NOT NULL
+    ) STRICT;
+",
+];
 const FOLDER_SETTING: &str = "docker_stacks_folder";
 const DEFAULT_FOLDER: &str = "/opt/stacks";
 const COMPOSE_FILE: &str = "compose.yaml";

@@ -5,6 +5,7 @@ pub mod dotenv;
 mod engine;
 mod files;
 pub mod hidden_values;
+mod job_records;
 mod jobs;
 mod logs;
 mod monitor;
@@ -31,7 +32,8 @@ use tokio::{sync::watch, task, time};
 use self::{
     api::{Api, ApiError},
     engine::KnownContainer,
-    jobs::{JobOutput, Jobs},
+    job_records::JobRecords,
+    jobs::{JobOutput, Jobs, NewJob},
     stacks::Stacks,
 };
 use super::{Context, Dependencies, require_confirmation};
@@ -40,6 +42,7 @@ use crate::{
     database::Database,
     problems::ProblemBoard,
     stream::{StreamChannel, StreamError, StreamSender},
+    work::WorkBoard,
 };
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
@@ -71,6 +74,7 @@ pub struct Docker {
     jobs: Jobs,
     database: Arc<Database>,
     problems: Arc<ProblemBoard>,
+    work: WorkBoard,
     has_compose: AtomicBool,
     changes: Arc<watch::Sender<()>>,
 }
@@ -89,9 +93,10 @@ impl Docker {
             api: Api::new(&socket),
             program,
             stacks: stacks.ok().map(Arc::new),
-            jobs: Jobs::default(),
+            jobs: Jobs::new(JobRecords::new(Arc::clone(&dependencies.database))),
             database: Arc::clone(&dependencies.database),
             problems: Arc::clone(&dependencies.problems),
+            work: dependencies.work.clone(),
             has_compose: AtomicBool::new(false),
             changes: Arc::default(),
         }
@@ -110,18 +115,12 @@ impl Docker {
             }
             Request::RemoveContainer { name, typed } => {
                 check_name(&name)?;
-                self.perform(context, &format!("remove container {name}"), || {
-                    require_confirmation(&typed, &name)?;
-                    Ok(self.api.delete(&format!("/containers/{name}"))?)
-                })
+                self.destroy(context, "container", &name, &typed)
             }
             Request::RemoveImage { id } => self.remove_image(context, &id),
             Request::RemoveVolume { name, typed } => {
                 check_name(&name)?;
-                self.perform(context, &format!("remove volume {name}"), || {
-                    require_confirmation(&typed, &name)?;
-                    Ok(self.api.delete(&format!("/volumes/{name}"))?)
-                })
+                self.destroy(context, "volume", &name, &typed)
             }
             Request::RemoveNetwork { name } => {
                 check_name(&name)?;
@@ -279,6 +278,24 @@ impl Docker {
         self.changed();
 
         outcome.map(|()| Response::Done)
+    }
+
+    /// Removes a container or a volume, whose data is lost with it.
+    fn destroy(
+        &self,
+        context: &Context<'_>,
+        kind: &str,
+        name: &str,
+        typed: &str,
+    ) -> Result<Response, AgentError> {
+        self.perform(context, &format!("remove {kind} {name}"), || {
+            require_confirmation(typed, name)?;
+            let activity = format!("removing {kind} {name}");
+            let _guard = self.work.begin(&activity)?;
+            record_beginning(context, &activity);
+
+            Ok(self.api.delete(&format!("/{kind}s/{name}"))?)
+        })
     }
 
     fn change_container(
@@ -454,16 +471,17 @@ impl Docker {
         name: &str,
         action: StackAction,
     ) -> Result<Response, AgentError> {
-        let (verb, steps): (_, &[&[&str]]) = match action {
-            StackAction::Start => ("start", &[&["up", "--detach"]]),
+        let (verb, activity, steps): (_, _, &[&[&str]]) = match action {
+            StackAction::Start => ("start", "starting", &[&["up", "--detach"]]),
             StackAction::Update => (
                 "update",
+                "updating",
                 &[
                     &["pull", "--ignore-buildable"],
                     &["up", "--detach", "--build"],
                 ],
             ),
-            StackAction::Stop => ("stop", &[&["stop"]]),
+            StackAction::Stop => ("stop", "stopping", &[&["stop"]]),
         };
         let path = self.stacks()?.path(name)?;
         if action != StackAction::Stop {
@@ -473,8 +491,12 @@ impl Docker {
 
         self.start_job(
             context,
-            &format!("{verb} stack {name}"),
-            name,
+            StackJob {
+                stack: name,
+                phrase: format!("{verb} stack {name}"),
+                activity: format!("{activity} stack {name}"),
+                destroys_data: false,
+            },
             move |output| {
                 for step in steps {
                     compose.run(output, step)?;
@@ -493,21 +515,27 @@ impl Docker {
     ) -> Result<Response, AgentError> {
         let stacks = Arc::clone(self.stacks()?);
         let path = stacks.path(name)?;
-        let mut phrase = format!("remove stack {name} and keep its volumes");
-        if !volumes.is_empty() {
-            require_confirmation(typed, name)?;
-            if engine::stack_volumes(&self.api, name)? != volumes {
-                return Err(AgentError::InvalidInput(
-                    "The volumes of this stack have changed. Look at the list again.".to_owned(),
-                ));
-            }
-            phrase = format!("remove stack {name} with volumes {}", volumes.join(", "));
+        let checked = self.check_removal(name, &volumes, typed);
+        if checked.is_err() {
+            context.record(&format!("remove stack {name}"), &checked);
         }
+        checked?;
+
+        let mut extent = "and keep its volumes".to_owned();
+        if !volumes.is_empty() {
+            extent = format!("with volumes {}", volumes.join(", "));
+        }
+        let job = StackJob {
+            stack: name,
+            phrase: format!("remove stack {name} {extent}"),
+            activity: format!("removing stack {name}"),
+            destroys_data: true,
+        };
         let compose = Compose::new(&self.program, name, &path);
         let api = self.api.clone();
         let stack = name.to_owned();
 
-        self.start_job(context, &phrase, name, move |output| {
+        self.start_job(context, job, move |output| {
             compose.run(output, &["down"])?;
             for volume in &volumes {
                 match api.delete(&format!("/volumes/{volume}")) {
@@ -522,39 +550,88 @@ impl Docker {
         })
     }
 
+    /// Even without its volumes, a stack takes the other files in its containers with it.
+    fn check_removal(&self, name: &str, volumes: &[String], typed: &str) -> Result<(), AgentError> {
+        require_confirmation(typed, name)?;
+        if !volumes.is_empty() && engine::stack_volumes(&self.api, name)? != volumes {
+            return Err(AgentError::InvalidInput(
+                "The volumes of this stack have changed. Look at the list again.".to_owned(),
+            ));
+        }
+
+        Ok(())
+    }
+
     fn start_job(
         &self,
         context: &Context<'_>,
-        phrase: &str,
-        stack: &str,
+        job: StackJob<'_>,
         work: impl FnOnce(&JobOutput) -> Result<(), String> + Send + 'static,
     ) -> Result<Response, AgentError> {
-        let hidden = self.stacks()?.hidden_values(stack);
-        let actor = context.actor.clone();
-        let username = context.username.to_owned();
-        let session_id = context.session_id;
-        let database = Arc::clone(&self.database);
-        let changes = Arc::clone(&self.changes);
-        let target = phrase.to_owned();
-
-        let started = self.jobs.start(
-            phrase.to_owned(),
-            stack,
-            Box::new(move |line| hidden.hide(line)),
-            work,
-            move |is_success| {
-                let outcome = is_success.then_some(()).ok_or(AgentError::Internal);
-                Context::new(&actor, &username, session_id, &database).record(&target, &outcome);
-                changes.send_replace(());
-            },
-        );
+        let started = self.try_start_job(context, &job, work);
         if started.is_err() {
-            context.record(phrase, &started);
+            context.record(&job.phrase, &started);
         }
         self.changed();
 
         started.map(|job| Response::JobStarted(JobStarted { job }))
     }
+
+    fn try_start_job(
+        &self,
+        context: &Context<'_>,
+        job: &StackJob<'_>,
+        work: impl FnOnce(&JobOutput) -> Result<(), String> + Send + 'static,
+    ) -> Result<u64, AgentError> {
+        let guard = self.work.begin(&job.activity)?;
+        let hidden = self.stacks()?.hidden_values(job.stack);
+        let actor = context.actor.clone();
+        let username = context.username.to_owned();
+        let session_id = context.session_id;
+        let database = Arc::clone(&self.database);
+        let changes = Arc::clone(&self.changes);
+        let phrase = job.phrase.clone();
+        let activity = job.activity.clone();
+        let destroys_data = job.destroys_data;
+
+        self.jobs.start(
+            &NewJob {
+                title: &job.phrase,
+                stack: job.stack,
+                actor: context.actor,
+            },
+            Box::new(move |line| hidden.hide(line)),
+            move |output| {
+                let _guard = guard;
+                let context = Context::new(&actor, &username, session_id, &database);
+                if destroys_data {
+                    record_beginning(&context, &activity);
+                }
+                let result = work(output);
+                context.record(&phrase, &result.clone().map_err(|_| AgentError::Internal));
+
+                result
+            },
+            move || {
+                changes.send_replace(());
+            },
+        )
+    }
+}
+
+struct StackJob<'a> {
+    stack: &'a str,
+    /// Completes "asked to".
+    phrase: String,
+    /// Completes "The server is busy: ".
+    activity: String,
+    destroys_data: bool,
+}
+
+/// Before the first step that cannot be undone, so that the audit log has it even if the
+/// agent does not live to record the result.
+fn record_beginning(context: &Context<'_>, activity: &str) {
+    context.record(&format!("begin {activity}"), &Ok(()));
 }
 
 /// `docker compose` for one stack.
