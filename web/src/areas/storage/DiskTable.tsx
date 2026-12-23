@@ -15,6 +15,7 @@ import { useAction } from './useAction';
 const healthTags: Record<HealthState, { name: string; className: string }> = {
   failing: { name: 'Failing', className: 'tag failed' },
   bad_sectors: { name: 'Bad sectors', className: 'tag warning' },
+  silent: { name: 'Did not answer', className: 'tag warning' },
   healthy: { name: 'Healthy', className: 'tag' },
   unsupported: { name: 'No health report', className: 'tag' },
   unread: { name: 'Not read yet', className: 'tag' },
@@ -95,7 +96,8 @@ function SectorReminder({ disk, onChanged }: { disk: Disk; onChanged: () => void
 
 function HealthCell({ disk, onChanged }: { disk: Disk; onChanged: () => void }): ReactNode {
   const tag = healthTags[healthState(disk)];
-  const { reading, is_asleep: isAsleep } = disk.health;
+  const { reading, is_asleep: isAsleep, failed_reads: failedReads } = disk.health;
+  const isOld = isAsleep || failedReads > 0;
 
   return (
     <div className="storage-column">
@@ -109,8 +111,8 @@ function HealthCell({ disk, onChanged }: { disk: Disk; onChanged: () => void }):
       )}
       {reading !== null && (
         <p className="secondary">
-          {isAsleep && 'Last read '}
-          {!isAsleep && 'Read '}
+          {isOld && 'Last read '}
+          {!isOld && 'Read '}
           <Time at={reading.at} />
         </p>
       )}

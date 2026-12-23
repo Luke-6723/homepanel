@@ -23,6 +23,7 @@ const diskSchema = z.object({
   refusal: z.string().nullable(),
   health: z.object({
     is_asleep: z.boolean(),
+    failed_reads: z.number(),
     are_sectors_acknowledged: z.boolean(),
     reading: z
       .object({
@@ -49,6 +50,7 @@ const filesystemSchema = z.object({
 const poolSchema = z.object({
   mount_point: z.string(),
   is_mounted: z.boolean(),
+  is_missing: z.boolean(),
   space: spaceSchema.nullable(),
   members: z.array(
     z.object({
@@ -61,6 +63,7 @@ const poolSchema = z.object({
   create_policy: z.string(),
   minimum_free_bytes: z.number(),
   has_redundancy: z.boolean(),
+  is_degraded: z.boolean(),
   is_missing_redundancy_acknowledged: z.boolean(),
   read_only_reason: z.string().nullable(),
 });
@@ -73,12 +76,16 @@ const preparationSchema = z.object({
   step: z.enum(['check', 'partition', 'format', 'mount', 'add_to_pool']),
   is_finished: z.boolean(),
   error: z.string().nullable(),
+  is_interrupted: z.boolean(),
 });
 
 export const overviewSchema = z.object({
   disks: z.array(diskSchema),
   filesystems: z.array(filesystemSchema),
   pools: z.array(poolSchema),
+  degraded_raids: z.array(
+    z.object({ name: z.string(), level: z.string(), missing_disks: z.number() }),
+  ),
   preparation: preparationSchema.nullable(),
   can_read_health: z.boolean(),
 });

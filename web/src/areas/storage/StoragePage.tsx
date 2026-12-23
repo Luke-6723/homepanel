@@ -24,6 +24,22 @@ function refreshFor(overview: Overview): number {
   return REFRESH_MS;
 }
 
+function DegradedRaids({ raids }: { raids: Overview['degraded_raids'] }): ReactNode {
+  return (
+    <div className="notice" role="alert">
+      <div className="notice-text">
+        <strong>A RAID is not complete</strong>
+        {raids.map((raid) => (
+          <p key={raid.name}>
+            {raid.name} ({raid.level}): {raid.missing_disks} missing or not in sync yet. Replace the
+            failed disk before another one fails.
+          </p>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function StorageState({
   overview,
   onChanged,
@@ -36,6 +52,7 @@ function StorageState({
   return (
     <>
       {overview.preparation !== null && <PreparationNotice preparation={overview.preparation} />}
+      {overview.degraded_raids.length > 0 && <DegradedRaids raids={overview.degraded_raids} />}
       {overview.pools.map((pool) => (
         <PoolSection
           key={pool.mount_point}

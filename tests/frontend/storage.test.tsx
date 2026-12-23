@@ -2,8 +2,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, expect, test } from 'vitest';
 
-import type { Disk, Overview, Pool } from '../../web/src/areas/storage/api';
-import { suggestName, usedShare } from '../../web/src/areas/storage/describe';
+import type { Disk, Overview, Pool, Preparation } from '../../web/src/areas/storage/api';
+import { describeStorage, suggestName, usedShare } from '../../web/src/areas/storage/describe';
 import { StoragePage } from '../../web/src/areas/storage/StoragePage';
 import { fakeServer, json, refusal } from './fakeServer';
 
@@ -32,6 +32,7 @@ const usedDisk: Disk = {
   refusal: 'sda1 is mounted at /mnt/disk1.',
   health: {
     is_asleep: false,
+    failed_reads: 0,
     are_sectors_acknowledged: false,
     reading: {
       at: 1_700_000_000,
@@ -50,12 +51,13 @@ const newDisk: Disk = {
   serial: 'SERIAL2',
   contents: [{ name: 'sdb1', size: 500, filesystem: 'ntfs', label: 'old', mount_point: null }],
   refusal: null,
-  health: { is_asleep: true, are_sectors_acknowledged: false, reading: null },
+  health: { is_asleep: true, failed_reads: 0, are_sectors_acknowledged: false, reading: null },
 };
 
 const pool: Pool = {
   mount_point: '/mnt/pool',
   is_mounted: true,
+  is_missing: false,
   space,
   members: [
     { path: '/mnt/disk1', disk: 'sda', is_mounted: true, space },
@@ -64,6 +66,7 @@ const pool: Pool = {
   create_policy: 'mfs',
   minimum_free_bytes: 20 * 2 ** 30,
   has_redundancy: false,
+  is_degraded: false,
   is_missing_redundancy_acknowledged: false,
   read_only_reason: null,
 };
@@ -81,6 +84,7 @@ const overview: Overview = {
     },
   ],
   pools: [pool],
+  degraded_raids: [],
   preparation: null,
   can_read_health: true,
 };
@@ -91,7 +95,7 @@ test('disks and pools are shown with their state in words', async () => {
   fakeServer({ 'GET /api/storage': () => json(overview) });
   render(<StoragePage />);
 
-  expect(await screen.findByRole('heading', { level: 1, name: 'No disk reports a problem' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { level: 1, name: '1 pool member is not mounted' })).toBeTruthy();
   expect(screen.getByText('Healthy')).toBeTruthy();
   expect(screen.getByText('41 °C')).toBeTruthy();
   expect(screen.getByText('Asleep')).toBeTruthy();
@@ -210,4 +214,72 @@ test('used space counts as df does, and names do not repeat', () => {
   expect(usedShare({ size: 100, used: 45, available: 45 })).toBe(0.5);
   expect(usedShare({ size: 0, used: 0, available: 0 })).toBe(0);
   expect(suggestName(overview)).toBe('disk3');
+});
+
+test('the title names what is missing before what is worn', () => {
+  const mounted = pool.members.slice(0, 1);
+  const healthy: Overview = { ...overview, pools: [{ ...pool, members: mounted }] };
+  const lost = { ...pool, is_mounted: false, is_missing: true };
+  const silentDisk: Disk = { ...usedDisk, health: { ...usedDisk.health, failed_reads: 1 } };
+
+  expect(describeStorage(healthy)).toBe('No disk reports a problem');
+  expect(describeStorage(overview)).toBe('1 pool member is not mounted');
+  expect(describeStorage({ ...overview, pools: [lost] })).toBe('The pool /mnt/pool is not mounted');
+  // A pool with "noauto" in fstab may be off.
+  expect(describeStorage({ ...overview, pools: [{ ...lost, is_missing: false }] })).toBe(
+    'No disk reports a problem',
+  );
+  expect(
+    describeStorage({
+      ...healthy,
+      degraded_raids: [{ name: 'md0', level: 'raid1', missing_disks: 1 }],
+    }),
+  ).toBe('The RAID md0 is not complete');
+  expect(describeStorage({ ...healthy, disks: [silentDisk] })).toBe('1 disk did not answer');
+});
+
+test('a disk that stopped answering is not called healthy', async () => {
+  const silentDisk: Disk = { ...usedDisk, health: { ...usedDisk.health, failed_reads: 1 } };
+  fakeServer({ 'GET /api/storage': () => json({ ...overview, disks: [silentDisk] }) });
+  render(<StoragePage />);
+
+  expect(await screen.findByText('Did not answer')).toBeTruthy();
+  expect(screen.getByText(/Last read/)).toBeTruthy();
+  expect(screen.queryByText('Healthy')).toBeNull();
+});
+
+test('a RAID that lacks a disk is not called safe', async () => {
+  fakeServer({
+    'GET /api/storage': () =>
+      json({
+        ...overview,
+        pools: [{ ...pool, is_degraded: true }],
+        degraded_raids: [{ name: 'md0', level: 'raid1', missing_disks: 1 }],
+      }),
+  });
+  render(<StoragePage />);
+
+  expect(await screen.findByText('RAID not complete')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain('md0 (raid1): 1 missing');
+  expect(screen.queryByText(/survives the loss/)).toBeNull();
+  expect(screen.queryByRole('button', { name: /stop listing it/ })).toBeNull();
+});
+
+test('a preparation that the agent did not finish is shown as interrupted', async () => {
+  const preparation: Preparation = {
+    disk: 'sdb',
+    serial: 'SERIAL2',
+    mount_point: '/mnt/disk3',
+    pool: null,
+    step: 'format',
+    is_finished: true,
+    error: 'The agent stopped.',
+    is_interrupted: true,
+  };
+  fakeServer({ 'GET /api/storage': () => json({ ...overview, preparation }) });
+  render(<StoragePage />);
+
+  const notice = await screen.findByRole('alert');
+  expect(notice.textContent).toContain('Preparing sdb was interrupted');
+  expect(notice.textContent).toContain('What was on the disk is lost.');
 });
