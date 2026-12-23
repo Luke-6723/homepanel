@@ -21,7 +21,7 @@ use crate::{
     database::Database,
     problems::ProblemBoard,
     service::unix_time,
-    stream::{StreamChannel, StreamError},
+    stream::{StreamChannel, StreamError, StreamSender},
 };
 
 const RECORD_INTERVAL: Duration = Duration::from_secs(10);
@@ -113,31 +113,44 @@ impl Metrics {
         request: StreamRequest,
         channel: StreamChannel,
     ) -> Result<(), StreamError> {
-        match request {
-            StreamRequest::Problems => self.stream_problems(channel).await,
-            StreamRequest::Live => self.stream_live(channel).await,
+        let StreamChannel { sender, receiver } = channel;
+
+        tokio::select! {
+            result = self.send_updates(request, sender) => result,
+            () = receiver.closed() => Ok(()),
         }
     }
 
-    async fn stream_problems(&self, mut channel: StreamChannel) -> Result<(), StreamError> {
+    async fn send_updates(
+        &self,
+        request: StreamRequest,
+        sender: StreamSender,
+    ) -> Result<(), StreamError> {
+        match request {
+            StreamRequest::Problems => self.send_problems(sender).await,
+            StreamRequest::Live => self.send_live(sender).await,
+        }
+    }
+
+    async fn send_problems(&self, mut sender: StreamSender) -> Result<(), StreamError> {
         let mut updates = self.problems.updates();
-        channel.sender.send_json(&self.problems.all()).await?;
+        sender.send_json(&self.problems.all()).await?;
 
         while let Some(problems) = updates.next().await {
-            channel.sender.send_json(&problems).await?;
+            sender.send_json(&problems).await?;
         }
 
         Ok(())
     }
 
-    async fn stream_live(&self, mut channel: StreamChannel) -> Result<(), StreamError> {
+    async fn send_live(&self, mut sender: StreamSender) -> Result<(), StreamError> {
         let mut latest = self.live.watch();
         latest.mark_changed();
 
         while latest.changed().await.is_ok() {
             let readings = latest.borrow_and_update().clone();
             if let Some(readings) = readings {
-                channel.sender.send_json(&readings).await?;
+                sender.send_json(&readings).await?;
             }
         }
 

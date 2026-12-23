@@ -16,6 +16,7 @@ use homepanel_agent::{
     database::Database,
     problems::ProblemBoard,
     service::unix_time,
+    sessions::Session,
     stream::StreamChannel,
 };
 use homepanel_protocol::{
@@ -117,6 +118,13 @@ fn alice() -> Actor {
     Actor {
         username: Some("alice".to_owned()),
         client_address: "192.0.2.1".to_owned(),
+    }
+}
+
+fn alices_session() -> Session {
+    Session {
+        id: 1,
+        username: "alice".to_owned(),
     }
 }
 
@@ -281,7 +289,7 @@ fn a_shorter_period_that_deletes_history_needs_confirmation() {
             days,
             confirmation: confirmation.map(str::to_owned),
         };
-        areas.handle(&alice(), "alice", AreaRequest::Metrics(request))
+        areas.handle(&alice(), &alices_session(), AreaRequest::Metrics(request))
     };
 
     assert!(matches!(change(0, None), Err(AgentError::InvalidInput(_))));
@@ -318,7 +326,7 @@ async fn live_readings_start_again_for_a_later_viewer() {
         let viewer = tokio::spawn(async move {
             let request = AreaStreamRequest::Metrics(StreamRequest::Live);
             areas
-                .stream("alice", request, StreamChannel::new(agent))
+                .stream(&alices_session(), request, StreamChannel::new(agent))
                 .await
         });
 
@@ -331,6 +339,6 @@ async fn live_readings_start_again_for_a_later_viewer() {
 
         drop(browser);
         let ended = time::timeout(Duration::from_secs(5), viewer).await;
-        assert!(ended.unwrap().unwrap().is_err());
+        assert!(ended.unwrap().unwrap().is_ok());
     }
 }
