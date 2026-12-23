@@ -1,0 +1,36 @@
+[package]
+name = "homepanel-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+homepanel-protocol.workspace = true
+nix.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+similar.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "agent_service"
+path = "../../tests/agent_service.rs"
+
+[[test]]
+name = "agent_socket"
+path = "../../tests/agent_socket.rs"
+
+[[test]]
+name = "config_writer"
+path = "../../tests/config_writer.rs"
