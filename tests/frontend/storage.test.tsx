@@ -1,0 +1,213 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeAll, expect, test } from 'vitest';
+
+import type { Disk, Overview, Pool } from '../../web/src/areas/storage/api';
+import { suggestName, usedShare } from '../../web/src/areas/storage/describe';
+import { StoragePage } from '../../web/src/areas/storage/StoragePage';
+import { fakeServer, json, refusal } from './fakeServer';
+
+// jsdom has no modal dialogs.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function showModal(): void {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close(): void {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
+});
+
+const space = { size: 1000, used: 400, available: 600 };
+
+const usedDisk: Disk = {
+  name: 'sda',
+  model: 'Example Disk',
+  serial: 'SERIAL1',
+  size: 1000,
+  is_rotational: true,
+  contents: [
+    { name: 'sda1', size: 1000, filesystem: 'ext4', label: null, mount_point: '/mnt/disk1' },
+  ],
+  refusal: 'sda1 is mounted at /mnt/disk1.',
+  health: {
+    is_asleep: false,
+    are_sectors_acknowledged: false,
+    reading: {
+      at: 1_700_000_000,
+      verdict: 'passed',
+      celsius: 41,
+      power_on_hours: 1234,
+      reallocated_sectors: 0,
+      pending_sectors: 0,
+    },
+  },
+};
+
+const newDisk: Disk = {
+  ...usedDisk,
+  name: 'sdb',
+  serial: 'SERIAL2',
+  contents: [{ name: 'sdb1', size: 500, filesystem: 'ntfs', label: 'old', mount_point: null }],
+  refusal: null,
+  health: { is_asleep: true, are_sectors_acknowledged: false, reading: null },
+};
+
+const pool: Pool = {
+  mount_point: '/mnt/pool',
+  is_mounted: true,
+  space,
+  members: [
+    { path: '/mnt/disk1', disk: 'sda', is_mounted: true, space },
+    { path: '/mnt/disk2', disk: null, is_mounted: false, space: null },
+  ],
+  create_policy: 'mfs',
+  minimum_free_bytes: 20 * 2 ** 30,
+  has_redundancy: false,
+  is_missing_redundancy_acknowledged: false,
+  read_only_reason: null,
+};
+
+const overview: Overview = {
+  disks: [usedDisk, newDisk],
+  filesystems: [
+    {
+      mount_point: '/mnt/disk1',
+      device: 'sda1',
+      disk: 'sda',
+      kind: 'ext4',
+      space,
+      can_join_pool: false,
+    },
+  ],
+  pools: [pool],
+  preparation: null,
+  can_read_health: true,
+};
+
+const done = (): Response => new Response(null, { status: 204 });
+
+test('disks and pools are shown with their state in words', async () => {
+  fakeServer({ 'GET /api/storage': () => json(overview) });
+  render(<StoragePage />);
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'No disk reports a problem' })).toBeTruthy();
+  expect(screen.getByText('Healthy')).toBeTruthy();
+  expect(screen.getByText('41 °C')).toBeTruthy();
+  expect(screen.getByText('Asleep')).toBeTruthy();
+  expect(screen.getByText('Not read yet')).toBeTruthy();
+  expect(screen.getByText('No redundancy')).toBeTruthy();
+  expect(screen.getByText('Not mounted')).toBeTruthy();
+});
+
+test('only a disk that is not refused can be prepared, with its serial number', async () => {
+  const user = userEvent.setup();
+  const requests: unknown[] = [];
+  fakeServer({
+    'GET /api/storage': () => json(overview),
+    'POST /api/storage/prepare': (body) => {
+      requests.push(body);
+      return done();
+    },
+  });
+  render(<StoragePage />);
+  await screen.findByText(/Cannot be erased. sda1 is mounted/);
+  expect(screen.queryByRole('button', { name: 'Prepare sda' })).toBeNull();
+  const prepare = screen.getByRole('button', { name: 'Prepare sdb' });
+  expect(prepare.textContent).toBe('Prepare');
+  await user.click(prepare);
+
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText(/ntfs, named old/)).toBeTruthy();
+  await user.click(dialog.getByRole('button', { name: 'Erase disk' }));
+  expect(requests).toEqual([]);
+  await user.type(dialog.getByLabelText(/to confirm/), 'SERIAL2');
+  await user.click(dialog.getByRole('button', { name: 'Erase disk' }));
+
+  expect(requests).toEqual([
+    { disk: 'sdb', typed_serial: 'SERIAL2', name: 'disk3', pool: '/mnt/pool' },
+  ]);
+});
+
+test('pool settings send only what changed', async () => {
+  const user = userEvent.setup();
+  const requests: unknown[] = [];
+  fakeServer({
+    'GET /api/storage': () => json(overview),
+    'POST /api/storage/pool': (body) => {
+      requests.push(body);
+      return done();
+    },
+  });
+  render(<StoragePage />);
+
+  const minimum = await screen.findByLabelText(/Minimum free space/);
+  await user.clear(minimum);
+  await user.type(minimum, '1.5');
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+
+  expect(await screen.findByText('Saved')).toBeTruthy();
+  expect(requests).toEqual([
+    { pool: '/mnt/pool', change: { minimum_free_bytes: 1.5 * 2 ** 30 } },
+  ]);
+});
+
+test('removing a member says that its files are kept', async () => {
+  const user = userEvent.setup();
+  const calls = fakeServer({
+    'GET /api/storage': () => json(overview),
+    'POST /api/storage/pool/remove': () => refusal(422, 'invalid_input', 'This is the last one.'),
+  });
+  render(<StoragePage />);
+
+  const remove = await screen.findByRole('button', { name: 'Remove /mnt/disk1' });
+  expect(remove.textContent).toBe('Remove');
+  await user.click(remove);
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText(/Nothing is deleted/)).toBeTruthy();
+  await user.click(dialog.getByRole('button', { name: 'Remove from pool' }));
+
+  expect((await dialog.findByRole('alert')).textContent).toContain('This is the last one.');
+  expect(calls).toContain('POST /api/storage/pool/remove');
+});
+
+test('missing redundancy can be acknowledged and stays visible', async () => {
+  const user = userEvent.setup();
+  let isAcknowledged = false;
+  fakeServer({
+    'GET /api/storage': () =>
+      json({
+        ...overview,
+        pools: [{ ...pool, is_missing_redundancy_acknowledged: isAcknowledged }],
+      }),
+    'POST /api/storage/acknowledge': (body) => {
+      expect(body).toEqual({ fact: 'no_redundancy', pool: '/mnt/pool', is_acknowledged: true });
+      isAcknowledged = true;
+      return done();
+    },
+  });
+  render(<StoragePage />);
+
+  await user.click(await screen.findByRole('button', { name: /stop listing it/ }));
+
+  expect(await screen.findByRole('button', { name: /List it as a problem again/ })).toBeTruthy();
+  expect(screen.getByText('No redundancy')).toBeTruthy();
+});
+
+test('a server without pools or disks still has a page', async () => {
+  fakeServer({
+    'GET /api/storage': () =>
+      json({ ...overview, disks: [], filesystems: [], pools: [], can_read_health: false }),
+  });
+  render(<StoragePage />);
+
+  expect(await screen.findByText(/no mergerfs pool/)).toBeTruthy();
+  expect(screen.getByText(/no disks that homepanel can see/)).toBeTruthy();
+  expect(screen.getByText(/is not installed/)).toBeTruthy();
+});
+
+test('used space counts as df does, and names do not repeat', () => {
+  expect(usedShare({ size: 100, used: 45, available: 45 })).toBe(0.5);
+  expect(usedShare({ size: 0, used: 0, available: 0 })).toBe(0);
+  expect(suggestName(overview)).toBe('disk3');
+});
