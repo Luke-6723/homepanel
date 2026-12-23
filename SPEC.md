@@ -153,12 +153,15 @@ Each requirement has an ID. A phase is done when its requirements pass.
 
 ### Interface (UI)
 
+Layout, colours and type are defined in `docs/DESIGN.md`.
+
 - UI-1: Meets WCAG 2.2 AA: text contrast of 4.5:1, visible and unobscured
   focus, and everything usable by keyboard.
 - UI-2: Touch targets are 44px on phones and never under 24px elsewhere.
 - UI-3: Every feature works at 360px wide with no sideways page scroll.
 - UI-4: Status is never shown by colour alone.
-- UI-5: Light and dark themes follow the system, with an override in Settings.
+- UI-5: The dark theme is the default. Settings offers dark, light and follow the
+  system.
 - UI-6: Every view has loading, empty, error and disconnected states.
 - UI-7: Respects reduced motion.
 
