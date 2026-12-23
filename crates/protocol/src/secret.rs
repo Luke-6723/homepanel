@@ -29,3 +29,4 @@ macro_rules! secret_string {
 
 secret_string!(Password);
 secret_string!(SessionToken);
+secret_string!(SecretText);

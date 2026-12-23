@@ -13,6 +13,6 @@ pub use message::{
     StreamMessage, Theme,
 };
 pub use problem::{Problem, ProblemKind, Severity};
-pub use secret::{Password, SessionToken};
+pub use secret::{Password, SecretText, SessionToken};
 
 pub const SOCKET_PATH: &str = "/run/homepanel/agent.sock";

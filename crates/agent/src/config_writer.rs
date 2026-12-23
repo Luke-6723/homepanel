@@ -44,6 +44,12 @@ impl FileSnapshot {
         Ok(Self { path, contents })
     }
 
+    /// The file as the browser got it earlier, so that a change made since then stops
+    /// the write. `path` must be the real path, without links.
+    pub fn seen_by_browser(path: PathBuf, contents: Option<Vec<u8>>) -> Self {
+        Self { path, contents }
+    }
+
     pub fn contents(&self) -> Option<&[u8]> {
         self.contents.as_deref()
     }
@@ -55,6 +61,12 @@ pub trait ConfigTarget {
     fn validate(&self, candidate: &Path) -> Result<(), String>;
     fn apply(&self) -> Result<(), String>;
     fn check_health(&self) -> Result<(), String>;
+
+    /// Permissions for the new version, for example 0o600 when it holds secrets. The
+    /// default keeps those of the original.
+    fn mode(&self) -> Option<u32> {
+        None
+    }
 }
 
 pub struct ConfigWriter {
@@ -123,7 +135,7 @@ impl ConfigWriter {
             .transpose()
             .map_err(failed_at(ChangeStep::Write))
             .map_err(not_replaced)?;
-        let candidate = write_candidate(path, new_contents, metadata.as_ref())
+        let candidate = write_candidate(path, new_contents, metadata.as_ref(), target.mode())
             .map_err(failed_at(ChangeStep::Write))
             .map_err(not_replaced)?;
 
@@ -252,6 +264,7 @@ fn write_candidate(
     path: &Path,
     contents: &[u8],
     original: Option<&Metadata>,
+    wanted_mode: Option<u32>,
 ) -> io::Result<NamedTempFile> {
     let directory = path
         .parent()
@@ -265,7 +278,7 @@ fn write_candidate(
         fchown(file, Some(metadata.uid()), Some(metadata.gid()))?;
         mode = metadata.mode() & 0o7777;
     }
-    file.set_permissions(Permissions::from_mode(mode))?;
+    file.set_permissions(Permissions::from_mode(wanted_mode.unwrap_or(mode)))?;
     file.sync_all()?;
 
     Ok(candidate)
@@ -321,7 +334,7 @@ fn restore_file(snapshot: &FileSnapshot, metadata: Option<&Metadata>) -> io::Res
         fs::remove_file(&snapshot.path)?;
         return sync_parent(&snapshot.path);
     };
-    let original = write_candidate(&snapshot.path, contents, metadata)?;
+    let original = write_candidate(&snapshot.path, contents, metadata, None)?;
 
     replace(&snapshot.path, original)
 }
