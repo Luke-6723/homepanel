@@ -7,6 +7,7 @@ repository.workspace = true
 
 [dependencies]
 base64.workspace = true
+futures-util.workspace = true
 getrandom.workspace = true
 homepanel-protocol.workspace = true
 lettre.workspace = true
@@ -14,6 +15,7 @@ log.workspace = true
 nix.workspace = true
 rusqlite.workspace = true
 rustls.workspace = true
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -23,6 +25,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 ureq.workspace = true
+zbus.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
@@ -62,3 +65,15 @@ path = "../../tests/metrics.rs"
 [[test]]
 name = "alerts"
 path = "../../tests/alerts.rs"
+
+[[test]]
+name = "services"
+path = "../../tests/services.rs"
+
+[[test]]
+name = "logs"
+path = "../../tests/logs.rs"
+
+[[test]]
+name = "terminal"
+path = "../../tests/terminal.rs"

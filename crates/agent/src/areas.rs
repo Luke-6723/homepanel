@@ -2,13 +2,13 @@
 
 pub mod alerts;
 mod docker;
-mod logs;
+pub mod logs;
 pub mod metrics;
 mod remote_access;
-mod services;
+pub mod services;
 mod shares;
 mod storage;
-mod terminal;
+pub mod terminal;
 mod updates;
 
 use std::{path::Path, sync::Arc};
