@@ -71,7 +71,7 @@ pub struct Content {
     pub size: u64,
     pub filesystem: Option<String>,
     pub label: Option<String>,
-    pub mount_points: Vec<String>,
+    pub mount_point: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

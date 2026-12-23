@@ -118,7 +118,10 @@ impl Device {
                 size: device.size,
                 filesystem: device.fstype.clone(),
                 label: device.label.clone(),
-                mount_points: device.mount_points().map(str::to_owned).collect(),
+                mount_point: device
+                    .main_mount_point()
+                    .or_else(|| device.mount_points().next())
+                    .map(str::to_owned),
             })
             .collect()
     }

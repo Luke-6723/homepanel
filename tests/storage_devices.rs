@@ -35,6 +35,9 @@ use tempfile::TempDir;
 const POOL: &str = "/mnt/hpt-pool";
 const MEMBERS: [&str; 2] = ["/mnt/hpt-one", "/mnt/hpt-two"];
 const ADDED: &str = "/mnt/hpt-three";
+const RAID: &str = "/dev/md/hpt-raid";
+const RAID_MEMBER: &str = "/mnt/hpt-raid";
+const RAID_POOL: &str = "/mnt/hpt-raid-pool";
 /// The kernel remembers for a second what a pool holds.
 const KERNEL_CACHE: Duration = Duration::from_millis(1500);
 const FIRST_LINE: &str = "# kept   as it is\n";
@@ -190,6 +193,11 @@ impl Lab {
 
 impl Drop for Lab {
     fn drop(&mut self) {
+        for path in [RAID_POOL, RAID_MEMBER] {
+            try_run("umount", &[path]);
+            let _ = fs::remove_dir(path);
+        }
+        try_run("mdadm", &["--stop", RAID]);
         for path in [POOL, ADDED, MEMBERS[0], MEMBERS[1]] {
             try_run("umount", &[path]);
             let _ = fs::remove_dir(path);
@@ -264,6 +272,52 @@ fn check_refusals(lab: &mut Lab) {
     assert_eq!(signature, "LVM2_member");
 }
 
+fn check_raid(lab: &mut Lab) {
+    let halves = [lab.add_disk("hpt-half1"), lab.add_disk("hpt-half2")];
+    let options = [
+        "--create",
+        RAID,
+        "--run",
+        "--level=1",
+        "--metadata=1.2",
+        "--raid-devices=2",
+    ];
+    let arguments: Vec<_> = options
+        .into_iter()
+        .chain(halves.iter().map(String::as_str))
+        .collect();
+    run("mdadm", &arguments);
+    lab.assert_refused("hpt-half1", "is built on it");
+
+    run("mkfs.ext4", &["-q", RAID]);
+    for folder in [RAID_MEMBER, RAID_POOL] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    run("mount", &[RAID, RAID_MEMBER]);
+    run("mergerfs", &["-o", "allow_other", RAID_MEMBER, RAID_POOL]);
+
+    let overview = lab.overview();
+    for (path, is_safe) in [(POOL, false), (RAID_POOL, true)] {
+        let mut pools = overview.pools.iter();
+        let pool = pools.find(|pool| pool.mount_point == path).unwrap();
+        assert_eq!(pool.has_redundancy, is_safe, "{path}");
+    }
+}
+
+/// An unknown policy that somebody wrote into the file would crash the running pool.
+fn check_broken_file(lab: &Lab) {
+    let good = lab.fstab();
+    let broken = good.replace("create=lus", "create=bogus");
+    let path = lab.folder.join("fstab");
+    fs::write(&path, &broken).unwrap();
+
+    lab.ask(change(None, Some(30 << 20))).unwrap_err();
+
+    assert_eq!(lab.fstab(), broken);
+    assert_eq!(lab.members(), MEMBERS);
+    fs::write(&path, good).unwrap();
+}
+
 fn finished(lab: &Lab) -> Option<String> {
     for _ in 0..300 {
         let preparation = lab.overview().preparation.unwrap();
@@ -328,6 +382,8 @@ fn the_whole_area_works_on_test_disks() {
 
     check_settings(&lab);
     check_locate(&lab);
+    check_broken_file(&lab);
+    check_raid(&mut lab);
     check_refusals(&mut lab);
     check_preparing(&mut lab);
     check_members(&lab);
