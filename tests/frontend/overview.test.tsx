@@ -84,6 +84,17 @@ function open(path: string): void {
   );
 }
 
+/**
+ * The page connects its streams just after its first text is on the screen. What is sent
+ * before that reaches only the navigation. Only this page follows the live readings.
+ */
+async function openOverview(path: string): Promise<void> {
+  open(path);
+  await waitFor(() => {
+    expect(FakeSocket.open.map((socket) => socket.path)).toContain('/api/metrics/live');
+  });
+}
+
 function heading(): string | null {
   return screen.getByRole('heading', { level: 1 }).textContent;
 }
@@ -108,8 +119,7 @@ test('problems come before the readings and are counted in the navigation', asyn
     'GET /api/session': () => json(session),
     'GET /api/metrics/history?range=day': () => json(history),
   });
-  open('/');
-  await screen.findByText('Right now');
+  await openOverview('/');
 
   send('/api/metrics/problems/live', [problem]);
   send('/api/metrics/live', live);
@@ -131,8 +141,7 @@ test('an empty list says that nothing needs attention', async () => {
     'GET /api/session': () => json(session),
     'GET /api/metrics/history?range=day': () => json(history),
   });
-  open('/overview');
-  await screen.findByText('Right now');
+  await openOverview('/overview');
   expect(heading()).toBe('Overview');
 
   send('/api/metrics/problems/live', []);
@@ -145,8 +154,7 @@ test('a lost connection is reported once and takes back the all-clear', async ()
     'GET /api/session': () => json(session),
     'GET /api/metrics/history?range=day': () => json(history),
   });
-  open('/overview');
-  await screen.findByText('Right now');
+  await openOverview('/overview');
   send('/api/metrics/problems/live', []);
 
   act(() => {
