@@ -6,10 +6,14 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+base64.workspace = true
 getrandom.workspace = true
 homepanel-protocol.workspace = true
+lettre.workspace = true
+log.workspace = true
 nix.workspace = true
 rusqlite.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -18,7 +22,11 @@ tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+ureq.workspace = true
 zeroize.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
 
 [lints]
 workspace = true
@@ -50,3 +58,7 @@ path = "../../tests/command.rs"
 [[test]]
 name = "metrics"
 path = "../../tests/metrics.rs"
+
+[[test]]
+name = "alerts"
+path = "../../tests/alerts.rs"

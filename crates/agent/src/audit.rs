@@ -87,12 +87,12 @@ fn read_entry(row: &Row<'_>) -> Result<AuditEntry, DatabaseError> {
     })
 }
 
-fn to_name(value: &impl Serialize) -> Result<String, DatabaseError> {
+pub(crate) fn to_name(value: &impl Serialize) -> Result<String, DatabaseError> {
     let name = serde_json::to_value(value)?;
 
     Ok(name.as_str().unwrap_or_default().to_owned())
 }
 
-fn from_name<T: DeserializeOwned>(name: String) -> Result<T, DatabaseError> {
+pub(crate) fn from_name<T: DeserializeOwned>(name: String) -> Result<T, DatabaseError> {
     Ok(serde_json::from_value(Value::String(name))?)
 }

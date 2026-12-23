@@ -1,6 +1,6 @@
 //! One module per area of the panel. This file only connects them.
 
-mod alerts;
+pub mod alerts;
 mod docker;
 mod logs;
 pub mod metrics;
@@ -33,6 +33,7 @@ pub struct Dependencies {
     pub database: Arc<Database>,
     pub config_writer: Arc<ConfigWriter>,
     pub problems: Arc<ProblemBoard>,
+    pub alert_endpoints: alerts::Endpoints,
 }
 
 impl Dependencies {
@@ -42,6 +43,7 @@ impl Dependencies {
         Self {
             config_writer: Arc::new(ConfigWriter::new(Arc::clone(&database), backups)),
             problems: Arc::new(ProblemBoard::default()),
+            alert_endpoints: alerts::Endpoints::default(),
             database,
         }
     }
@@ -131,6 +133,10 @@ impl Areas {
         self.updates.start();
         self.alerts.start();
         self.remote_access.start();
+    }
+
+    pub fn alerts(&self) -> &Arc<alerts::Alerts> {
+        &self.alerts
     }
 
     pub fn handle(

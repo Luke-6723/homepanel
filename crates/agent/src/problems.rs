@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use homepanel_protocol::Problem;
 use tokio::sync::watch;
 
-type ByArea = BTreeMap<&'static str, Vec<Problem>>;
+/// An area is missing until it has published for the first time.
+pub type ByArea = BTreeMap<&'static str, Vec<Problem>>;
 
 /// The current problems. Each area publishes its own list whenever it checks, and
 /// reading them all never has to wait for a slow check.
@@ -29,6 +30,10 @@ impl ProblemBoard {
     /// Every current problem, the most severe first.
     pub fn all(&self) -> Vec<Problem> {
         sorted(&self.by_area.borrow())
+    }
+
+    pub fn by_area(&self) -> ByArea {
+        self.by_area.borrow().clone()
     }
 
     pub fn updates(&self) -> ProblemUpdates {

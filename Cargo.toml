@@ -10,14 +10,20 @@ repository = "https://github.com/Luke-6723/homepanel"
 
 [workspace.dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
+base64 = "0.23"
 getrandom = "0.4.4"
 homepanel-agent = { path = "crates/agent" }
 homepanel-protocol = { path = "crates/protocol" }
 homepanel-web = { path = "crates/web" }
+lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs", "builder", "rustls", "rustls-platform-verifier", "smtp-transport"] }
+# Only for its features: ureq writes full addresses to the log at the trace level.
+log = { version = "0.4", features = ["max_level_debug", "release_max_level_debug"] }
 mime_guess = "2.0.5"
 nix = { version = "0.32.0", features = ["fs", "hostname", "user"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust-embed = "8.14.0"
+rustls = { version = "0.23.49", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
@@ -28,6 +34,7 @@ tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "rt-multi-
 tower = { version = "0.5.3", features = ["util"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+ureq = { version = "3.6.0", default-features = false, features = ["json", "platform-verifier", "rustls-no-provider"] }
 zeroize = { version = "1.9.2", features = ["derive", "std"] }
 
 [workspace.lints.rust]

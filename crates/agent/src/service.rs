@@ -135,6 +135,7 @@ impl Service {
 
         let token = self.create_session(username, client_address, &subjects)?;
         let session = self.session_info(username)?;
+        self.areas.alerts().signed_in(username, client_address);
 
         Ok(Response::SignedIn { token, session })
     }
@@ -402,7 +403,7 @@ fn new_token() -> Result<SessionToken, AgentError> {
     Ok(SessionToken::new(to_hex(&bytes)))
 }
 
-fn server_name() -> Result<String, AgentError> {
+pub(crate) fn server_name() -> Result<String, AgentError> {
     let name = nix::unistd::gethostname().map_err(|error| {
         tracing::error!("could not read the host name: {error}");
         AgentError::Internal
