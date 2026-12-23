@@ -76,6 +76,21 @@ Each requirement has an ID. A phase is done when its requirements pass.
 - MET-3: Problems that need attention appear before any healthy status.
 - MET-4: The agent uses under 1% of one CPU core on average with no browser open.
 
+### Cooling (COOL)
+
+- COOL-1: Shows the processor temperature and the fan speed live, and both in history on
+  one time axis.
+- COOL-2: The user edits the fan curve in the panel, and can go back to the default curve
+  or to the firmware's own control. The firmware has control until the user turns the
+  curve on.
+- COOL-3: The default curve is smooth. It follows an averaged temperature, ignores small
+  changes, limits how fast the fan speeds up, slows it down more gently still, and has no
+  sudden jump.
+- COOL-4: The fan is never left at a fixed low speed. When the agent stops, crashes or
+  hangs, or the sensor or fan fails, the firmware takes control again. A high measured
+  temperature gives full speed, whatever the curve says.
+- COOL-5: Without a fan controller the panel says so, and still shows temperatures.
+
 ### Services and logs (SVC)
 
 - SVC-1: Lists systemd services and timers, with search and a failed filter.

@@ -35,6 +35,9 @@ and need no change.
   `context.record` before work that destroys data as well as after it.
 - With no browser open the whole agent stays under 1% of one CPU core. Prefer events to
   polling, and stop live work when the last viewer leaves.
+- systemd kills and restarts the whole agent when the fan loop in `cooling` stands still for
+  15 seconds. Nothing in that loop may wait for the database, a tool or another area.
+- `HOMEPANEL_SYS` replaces `/sys` for the cooling area, to test it with a simulated chip.
 
 ## Frontend
 

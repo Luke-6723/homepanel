@@ -45,6 +45,17 @@ Your proxy must set `X-Real-IP` to the address of the client.
 To update, unpack the new archive and run `sudo ./install.sh`. It keeps your
 settings, and copies any file it replaces to `/var/backups/homepanel`.
 
+## Fan control
+
+The Cooling page can run the processor fan on a curve of your own. It needs a kernel
+driver for the fan controller on your mainboard. Many boards have one in Ubuntu
+(`sensors-detect` finds it), others need a driver from elsewhere. The page says when no
+fan can be controlled.
+
+The firmware keeps the fan until you turn the curve on. It gets the fan back when the
+agent stops, crashes or hangs. `sudo homepanel release-fan` does the same by hand. A kernel
+that hangs completely leaves the fan at its last speed.
+
 ## Where things are
 
 | Path | Contents |
