@@ -1,5 +1,7 @@
+pub mod exportfs;
 pub mod exports;
 pub mod nfs;
+pub mod offers;
 pub mod registry;
 pub mod samba;
 pub mod smb_conf;
