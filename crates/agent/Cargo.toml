@@ -23,6 +23,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 ureq.workspace = true
+x25519-dalek.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
@@ -70,3 +71,6 @@ path = "../../tests/updates.rs"
 [[test]]
 name = "shares"
 path = "../../tests/shares.rs"
+
+name = "remote_access"
+path = "../../tests/remote_access.rs"
