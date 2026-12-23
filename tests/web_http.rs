@@ -288,6 +288,22 @@ async fn a_change_with_an_unknown_setting_is_refused() {
 }
 
 #[tokio::test]
+async fn every_alert_channel_can_be_removed() {
+    let panel = Panel::start();
+    let cookie = panel.sign_in().await;
+
+    for channel in ["discord", "discord_app", "email"] {
+        let request = Request::delete(format!("/api/alerts/channels/{channel}"))
+            .header(header::COOKIE, &cookie)
+            .header(header::ORIGIN, ORIGIN)
+            .body(Body::empty())
+            .unwrap();
+        let answer = panel.send(request).await;
+        assert!(answer.status.is_success(), "{channel}: {}", answer.status);
+    }
+}
+
+#[tokio::test]
 async fn a_stopped_agent_is_reported() {
     let app = Panel {
         app: router(AgentClient::new(Path::new("/nonexistent.sock")), ORIGIN),

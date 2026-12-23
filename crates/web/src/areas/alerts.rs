@@ -5,7 +5,7 @@ use axum::{
         rejection::{JsonRejection, PathRejection, QueryRejection},
     },
     response::{IntoResponse, Response as HttpResponse},
-    routing::{delete, get, post, put},
+    routing::{get, post, put},
 };
 use homepanel_protocol::{
     SecretText,
@@ -52,15 +52,24 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/setup", get(show_setup))
         .route("/rules", put(save_rules))
-        .route("/channels/discord", put(save_discord))
-        .route("/channels/discord_app", put(save_discord_app))
+        .route(
+            "/channels/discord",
+            put(save_discord).delete(|caller: Caller| remove_channel(caller, Channel::Discord)),
+        )
+        .route(
+            "/channels/discord_app",
+            put(save_discord_app)
+                .delete(|caller: Caller| remove_channel(caller, Channel::DiscordApp)),
+        )
         .route("/channels/discord_app/sign-in", post(begin_discord_sign_in))
         .route(
             "/channels/discord_app/recipient",
             put(finish_discord_sign_in),
         )
-        .route("/channels/email", put(save_email))
-        .route("/channels/{channel}", delete(remove_channel))
+        .route(
+            "/channels/email",
+            put(save_email).delete(|caller: Caller| remove_channel(caller, Channel::Email)),
+        )
         .route("/channels/{channel}/test", post(test_channel))
         .route("/history", get(show_history))
 }
@@ -123,12 +132,7 @@ async fn save_email(
     send(caller, Request::SaveEmail(change)).await
 }
 
-async fn remove_channel(
-    caller: Caller,
-    channel: Result<Path<Channel>, PathRejection>,
-) -> Result<HttpResponse, ApiError> {
-    let Path(channel) = channel?;
-
+async fn remove_channel(caller: Caller, channel: Channel) -> Result<HttpResponse, ApiError> {
     send(caller, Request::RemoveChannel(channel)).await
 }
 
