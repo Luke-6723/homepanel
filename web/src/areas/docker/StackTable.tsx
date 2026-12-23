@@ -20,7 +20,10 @@ function StackRow({ stack, overview }: { stack: Stack; overview: Overview }): Re
         {runningCount(containers)}
         {job?.status === 'running' && <span className="secondary line">Now: {job.title}</span>}
         {job?.status === 'interrupted' && (
-          <span className="tag failed">Interrupted: {job.title}</span>
+          <>
+            <span className="tag failed">Interrupted</span>
+            <span className="secondary line docker-path">{job.title}</span>
+          </>
         )}
         {isFailing && <span className="tag failed">Needs attention</span>}
       </td>

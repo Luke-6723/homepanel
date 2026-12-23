@@ -279,7 +279,8 @@ test('a job that an agent restart cut off is called interrupted', async () => {
   const user = userEvent.setup();
   open('/docker', { ...overview, jobs: [job] });
 
-  expect(await screen.findByText(`Interrupted: ${title}`)).toBeTruthy();
+  expect(await screen.findByText('Interrupted')).toBeTruthy();
+  expect(screen.getByText(title)).toBeTruthy();
   await user.click(screen.getByRole('link', { name: 'Open media' }));
   expect(await screen.findByText(/^Interrupted, because homepanel stopped/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Start' }).getAttribute('aria-disabled')).toBe('false');
