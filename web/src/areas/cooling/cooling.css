@@ -4,11 +4,11 @@
   gap: 16px;
 }
 
-.timeline h3 {
+.chart.timeline h3 {
   margin: 12px 0 14px;
 }
 
-.timeline .timeline-times {
+.chart.timeline .timeline-times {
   margin: 10px 0 0 84px;
 }
 
@@ -24,12 +24,12 @@
   align-items: start;
 }
 
-.curve-plot {
+.plot.curve-plot {
   grid-template-columns: 44px minmax(0, 1fr);
   padding-top: 8px;
 }
 
-.curve-plot svg {
+.plot.curve-plot svg {
   height: 300px;
 }
 
@@ -90,7 +90,7 @@
 }
 
 @media (max-width: 760px) {
-  .curve-plot svg {
+  .plot.curve-plot svg {
     height: 240px;
   }
 }

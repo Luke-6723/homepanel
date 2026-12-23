@@ -103,7 +103,7 @@ interface PlotProps {
   lines: Line[];
   scale: Scale;
   pointed: CoolingPoint | null;
-  onPoint: (point: CoolingPoint | null) => void;
+  onPoint: (at: number | null) => void;
 }
 
 function Plot({ title, history, lines, scale, pointed, onPoint }: PlotProps): ReactNode {
@@ -120,7 +120,7 @@ function Plot({ title, history, lines, scale, pointed, onPoint }: PlotProps): Re
           viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
           preserveAspectRatio="none"
           onPointerMove={(event) => {
-            onPoint(nearestPoint(event, history));
+            onPoint(nearestPoint(event, history)?.at ?? null);
           }}
           onPointerLeave={() => {
             onPoint(null);
@@ -196,7 +196,8 @@ function PointedValues({ point, history, readingName, hasFan }: TimelineProps & 
 /** Temperature above fan speed. Both share the time axis and the line under the pointer. */
 export function Timeline(props: TimelineProps): ReactNode {
   const { history, readingName, hasFan } = props;
-  const [pointed, setPointed] = useState<CoolingPoint | null>(null);
+  const [pointedAt, setPointedAt] = useState<number | null>(null);
+  const pointed = history.points.find((point) => point.at === pointedAt) ?? null;
   const [isTableOpen, setIsTableOpen] = useState(false);
 
   return (
@@ -223,7 +224,7 @@ export function Timeline(props: TimelineProps): ReactNode {
         lines={temperatureLines}
         scale={temperatureScale}
         pointed={pointed}
-        onPoint={setPointed}
+        onPoint={setPointedAt}
       />
       {hasFan && (
         <Plot
@@ -232,7 +233,7 @@ export function Timeline(props: TimelineProps): ReactNode {
           lines={speedLines}
           scale={speedScale(history)}
           pointed={pointed}
-          onPoint={setPointed}
+          onPoint={setPointedAt}
         />
       )}
       <div className="times timeline-times" aria-hidden="true">
