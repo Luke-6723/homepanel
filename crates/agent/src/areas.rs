@@ -6,10 +6,10 @@ mod logs;
 pub mod metrics;
 mod remote_access;
 mod services;
-mod shares;
+pub mod shares;
 mod storage;
 mod terminal;
-mod updates;
+pub mod updates;
 
 use std::{
     path::{Path, PathBuf},
@@ -63,7 +63,20 @@ pub struct Context<'a> {
     database: &'a Database,
 }
 
-impl Context<'_> {
+impl<'a> Context<'a> {
+    pub fn new(
+        actor: &'a Actor,
+        username: &'a str,
+        session_id: i64,
+        database: &'a Database,
+    ) -> Self {
+        Self {
+            actor,
+            username,
+            session_id,
+            database,
+        }
+    }
     /// Records a change in the audit log. `phrase` completes "asked to", for example
     /// "restart nginx.service". It must never hold a secret, and neither must the error.
     pub fn record<T>(&self, phrase: &str, outcome: &Result<T, AgentError>) {
@@ -151,12 +164,7 @@ impl Areas {
         session: &Session,
         request: AreaRequest,
     ) -> Result<AreaResponse, AgentError> {
-        let context = &Context {
-            actor,
-            username: &session.username,
-            session_id: session.id,
-            database: &self.database,
-        };
+        let context = &Context::new(actor, &session.username, session.id, &self.database);
 
         match request {
             AreaRequest::Metrics(request) => self
