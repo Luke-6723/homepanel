@@ -212,21 +212,24 @@ fn a_finished_minute_is_saved_as_its_average() {
     let published = problems.all();
     assert_eq!(published.len(), 1);
     assert_eq!(published[0].kind, ProblemKind::Temperature);
+
+    fs::remove_dir_all(server.sources.sys.join("class/hwmon")).unwrap();
+    recorder.tick(720).unwrap();
+    recorder.tick(780).unwrap();
+    assert_eq!(problems.all(), published);
 }
 
 #[test]
 fn the_temperature_problem_does_not_flap_around_the_limit() {
     let mut watch = TemperatureWatch::default();
 
-    assert!(watch.check(Some(84.9), 85).is_none());
-    let started = watch.check(Some(85.0), 85);
+    assert!(watch.check(84.9, 85).is_none());
+    let started = watch.check(85.0, 85);
     assert!(started.is_some());
-    assert_eq!(watch.check(Some(81.0), 85), started);
-    assert_eq!(watch.check(None, 85), started);
-    assert_eq!(watch.check(Some(95.0), 85), started);
-    assert!(watch.check(Some(80.0), 85).is_none());
-    assert!(watch.check(Some(84.0), 85).is_none());
-    assert!(watch.check(None, 85).is_none());
+    assert_eq!(watch.check(81.0, 85), started);
+    assert_eq!(watch.check(95.0, 85), started);
+    assert!(watch.check(80.0, 85).is_none());
+    assert!(watch.check(84.0, 85).is_none());
 }
 
 #[test]
@@ -342,4 +345,24 @@ async fn live_readings_start_again_for_a_later_viewer() {
         let ended = time::timeout(Duration::from_secs(5), viewer).await;
         assert!(ended.unwrap().unwrap().is_ok());
     }
+}
+
+#[tokio::test]
+async fn a_quiet_problem_stream_ends_when_the_browser_leaves() {
+    let folder = TempDir::new().unwrap();
+    let database = Arc::new(Database::open(&folder.path().join("test.db")).unwrap());
+    let areas = Areas::new(Dependencies::new(database, folder.path()));
+    let (mut browser, agent) = UnixStream::pair().unwrap();
+    let viewer = tokio::spawn(async move {
+        let request = AreaStreamRequest::Metrics(StreamRequest::Problems);
+        areas
+            .stream(&alices_session(), request, StreamChannel::new(agent))
+            .await
+    });
+    let _: StreamMessage = read_frame(&mut browser).await.unwrap();
+
+    drop(browser);
+
+    let ended = time::timeout(Duration::from_secs(2), viewer).await;
+    assert!(ended.unwrap().unwrap().is_ok());
 }

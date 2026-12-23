@@ -144,9 +144,11 @@ impl Recorder {
             history::add(&mut connection, point, now)?;
             thresholds::load(&connection)?.processor_celsius
         };
-        let problem = self
-            .temperature
-            .check(point.averages.processor_celsius, limit);
+        // Without a reading the last answer stands: unknown is not the same as cool.
+        let Some(celsius) = point.averages.processor_celsius else {
+            return Ok(());
+        };
+        let problem = self.temperature.check(celsius, limit);
         self.problems.publish(AREA, problem.into_iter().collect());
 
         Ok(())
