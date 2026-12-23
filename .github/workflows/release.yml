@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y libpam0g-dev
+      - run: npm ci
+      - run: npm run build
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: Check that the tag matches the version
+        run: test "homepanel ${GITHUB_REF_NAME#v}" = "$(target/release/homepanel --version)"
+      - name: Pack
+        run: |
+          name="homepanel-$GITHUB_REF_NAME-x86_64-linux"
+          mkdir "$name"
+          cp target/release/homepanel deploy/* LICENSE README.md "$name"
+          tar -czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes ./*.tar.gz ./*.sha256

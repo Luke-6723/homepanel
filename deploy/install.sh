@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# Installs or updates homepanel. Safe to run again: files that are already right
+# are left alone, and a file that is replaced is copied to the backup folder first.
+set -euo pipefail
+
+readonly BACKUP_DIR="/var/backups/homepanel/$(date +%Y%m%d-%H%M%S)-$$"
+readonly WEB_ENV=/etc/homepanel/web.env
+readonly NGINX_SITE=/etc/nginx/sites-available/homepanel
+readonly NGINX_LINK=/etc/nginx/sites-enabled/homepanel
+readonly HEALTH_URL=http://127.0.0.1:9180/api/session
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly here
+
+binary=""
+hostname=""
+certificate=""
+certificate_key=""
+allowed=()
+
+usage() {
+  cat <<'TEXT'
+Usage: sudo ./install.sh [options]
+
+  --hostname NAME          Name the panel is opened at. Needed the first time.
+  --binary PATH            The homepanel program. Found by itself in a release
+                           archive or after "cargo build --release".
+
+To also set up an nginx site, which needs nginx to be installed:
+  --certificate PATH       TLS certificate for the name.
+  --certificate-key PATH   Key of the certificate.
+  --allow NETWORK          Network that may open the panel, for example
+                           192.0.2.0/24. Repeat it for more networks.
+TEXT
+}
+
+fail() {
+  echo "install: $*" >&2
+  exit 1
+}
+
+read_options() {
+  while [[ $# -gt 0 ]]; do
+    if [[ $1 == --help ]]; then
+      usage
+      exit 0
+    fi
+    [[ $# -ge 2 ]] || fail "$1 needs a value. See --help."
+    case $1 in
+      --hostname) hostname=$2 ;;
+      --binary) binary=$2 ;;
+      --certificate) certificate=$2 ;;
+      --certificate-key) certificate_key=$2 ;;
+      --allow) allowed+=("$2") ;;
+      *) fail "unknown option $1. See --help." ;;
+    esac
+    shift 2
+  done
+}
+
+find_binary() {
+  local candidate
+  for candidate in "$here/homepanel" "$here/../target/release/homepanel"; do
+    if [[ -z $binary && -f $candidate ]]; then
+      binary=$candidate
+    fi
+  done
+}
+
+wants_nginx() {
+  [[ -n $certificate || -n $certificate_key || ${#allowed[@]} -gt 0 ]]
+}
+
+check_options() {
+  [[ $EUID -eq 0 ]] || fail "run this with sudo."
+  [[ -f $binary ]] || fail "cannot find the homepanel program. Build it or use --binary."
+  "$binary" --version >/dev/null || fail "$binary does not run on this machine."
+  [[ -n $hostname || -f $WEB_ENV ]] || fail "--hostname is needed the first time."
+  if [[ -n $hostname && ! $hostname =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+    fail "$hostname is not a valid host name."
+  fi
+  if wants_nginx; then
+    check_nginx_options
+  fi
+}
+
+check_nginx_options() {
+  local network
+  command -v nginx >/dev/null || fail "nginx is not installed."
+  [[ -n $hostname ]] || fail "--hostname is needed for the nginx site."
+  [[ -r $certificate ]] || fail "cannot read the certificate. Use --certificate."
+  [[ -r $certificate_key ]] || fail "cannot read the key. Use --certificate-key."
+  [[ ${#allowed[@]} -gt 0 ]] || fail "--allow is needed for the nginx site."
+  for network in "$certificate" "$certificate_key"; do
+    [[ $network =~ ^/[A-Za-z0-9._/@+-]+$ ]] || fail "$network must be a full path without spaces."
+  done
+  for network in "${allowed[@]}"; do
+    [[ $network =~ ^[0-9A-Fa-f.:]+(/[0-9]{1,3})?$ ]] || fail "$network is not a network."
+  done
+}
+
+# Usage: put_file SOURCE TARGET MODE. Replaces the target in one step.
+put_file() {
+  local source=$1 target=$2 mode=$3
+  if [[ -f $target ]] && cmp -s "$source" "$target"; then
+    chmod "$mode" "$target"
+    return
+  fi
+
+  if [[ -e $target ]]; then
+    install -d -m 0700 "$BACKUP_DIR$(dirname "$target")"
+    cp -a "$target" "$BACKUP_DIR$target"
+    echo "Backed up $target to $BACKUP_DIR$target"
+  fi
+  install -d "$(dirname "$target")"
+  install -o root -g root -m "$mode" "$source" "$target.new"
+  mv -f "$target.new" "$target"
+  echo "Installed $target"
+}
+
+create_web_user() {
+  if id homepanel >/dev/null 2>&1; then
+    return
+  fi
+
+  useradd --system --user-group --no-create-home --home-dir /nonexistent \
+    --shell /usr/sbin/nologin homepanel
+  echo "Created the system user homepanel"
+}
+
+install_files() {
+  put_file "$binary" /usr/local/bin/homepanel 0755
+  put_file "$here/pam.conf" /etc/pam.d/homepanel 0644
+  put_file "$here/homepanel-agent.service" /etc/systemd/system/homepanel-agent.service 0644
+  put_file "$here/homepanel-web.service" /etc/systemd/system/homepanel-web.service 0644
+}
+
+install_web_env() {
+  if [[ -z $hostname ]]; then
+    return
+  fi
+
+  local rendered
+  rendered="$(mktemp)"
+  echo "HOMEPANEL_ORIGIN=https://${hostname,,}" >"$rendered"
+  put_file "$rendered" "$WEB_ENV" 0644
+  rm -f "$rendered"
+}
+
+start_services() {
+  systemctl daemon-reload
+  systemctl enable --quiet homepanel-agent.service homepanel-web.service
+  systemctl restart homepanel-agent.service homepanel-web.service
+}
+
+# Without a session the right answer is 401. It also proves that the web service
+# can reach the agent, because the agent is what checks the session.
+check_services() {
+  local status=""
+  for _ in {1..20}; do
+    status="$(curl -s -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)"
+    if [[ $status == 401 ]]; then
+      return
+    fi
+    sleep 0.5
+  done
+
+  journalctl -n 20 --no-pager -u homepanel-agent.service -u homepanel-web.service >&2
+  fail "homepanel is not answering (last status: $status). Its log is above."
+}
+
+render_nginx_site() {
+  local network allow_lines=""
+  for network in "${allowed[@]}"; do
+    allow_lines+="    allow $network;"$'\n'
+  done
+
+  local site
+  site="$(<"$here/nginx.conf.example")"
+  site="$(tail -n +3 <<<"$site")"
+  site="${site//@HOSTNAME@/${hostname,,}}"
+  site="${site//@CERTIFICATE@/$certificate}"
+  site="${site//@CERTIFICATE_KEY@/$certificate_key}"
+  site="${site//@ALLOW@/${allow_lines%$'\n'}}"
+  printf '%s\n' "$site"
+}
+
+# Puts back the site from before this run, so that a bad site never stays in place.
+undo_nginx_site() {
+  if [[ -e $BACKUP_DIR$NGINX_SITE ]]; then
+    cp -a "$BACKUP_DIR$NGINX_SITE" "$NGINX_SITE"
+    return
+  fi
+
+  rm -f "$NGINX_LINK" "$NGINX_SITE"
+}
+
+install_nginx_site() {
+  local rendered
+  rendered="$(mktemp)"
+  render_nginx_site >"$rendered"
+  put_file "$rendered" "$NGINX_SITE" 0644
+  rm -f "$rendered"
+  ln -sfn "$NGINX_SITE" "$NGINX_LINK"
+
+  if ! nginx -t; then
+    undo_nginx_site
+    fail "nginx refused the site, so it was taken out again. nginx was not reloaded."
+  fi
+  systemctl reload nginx
+  echo "Reloaded nginx"
+}
+
+main() {
+  read_options "$@"
+  find_binary
+  check_options
+  create_web_user
+  install_files
+  install_web_env
+  start_services
+  check_services
+  if wants_nginx; then
+    install_nginx_site
+  fi
+  echo "homepanel is running."
+}
+
+main "$@"

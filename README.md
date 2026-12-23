@@ -1,0 +1,80 @@
+# homepanel
+
+A self-hosted web panel for managing one Linux home server. After installation,
+everything it covers is configured in the panel: no shell, no config files and no
+tokens.
+
+**Status: early.** This version has sign-in, sessions, settings and an activity
+log. Metrics, services, storage, Docker, shares, updates, alerts and remote access
+follow in later versions. [SPEC.md](SPEC.md) lists what each one will do.
+
+## How it works
+
+One program runs as two services:
+
+- `homepanel-web` runs as an unprivileged user. It serves the interface on
+  `127.0.0.1:9180`, and a reverse proxy adds TLS.
+- `homepanel-agent` runs as root and has no network port. It accepts a fixed set
+  of typed requests over a Unix socket that only the web service can open. It
+  checks the session on every request except sign-in.
+
+You sign in with your Linux username and password. Only members of the `sudo`
+group can sign in. After 5 failed attempts in 10 minutes, that username and that
+address are refused for 10 minutes.
+
+## Install
+
+You need Ubuntu 24.04 on x86-64 and a reverse proxy with a TLS certificate. The
+installer can set up the nginx site for you.
+
+Download the archive from the
+[releases page](https://github.com/Luke-6723/homepanel/releases), unpack it and run:
+
+```sh
+sudo ./install.sh \
+  --hostname panel.example.com \
+  --certificate /etc/ssl/panel.crt \
+  --certificate-key /etc/ssl/private/panel.key \
+  --allow 192.0.2.0/24
+```
+
+`--allow` is the network that may open the panel. Leave out the last three options
+to set up the proxy yourself from [nginx.conf.example](deploy/nginx.conf.example).
+Your proxy must set `X-Real-IP` to the address of the client.
+
+To update, unpack the new archive and run `sudo ./install.sh`. It keeps your
+settings, and copies any file it replaces to `/var/backups/homepanel`.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `/usr/local/bin/homepanel` | The program |
+| `/etc/homepanel/web.env` | The panel's address |
+| `/etc/pam.d/homepanel` | How passwords are checked |
+| `/var/lib/homepanel` | Settings, sessions and the activity log, readable only by root |
+
+Logs are in the journal: `journalctl -u homepanel-agent -u homepanel-web`.
+
+## Build it yourself
+
+You need Rust, Node 26 and the PAM headers (`sudo apt install libpam0g-dev`). The
+frontend is embedded in the program, so build it first:
+
+```sh
+npm ci
+npm run build
+cargo build --release
+sudo deploy/install.sh --hostname panel.example.com
+```
+
+Checks:
+
+```sh
+npm run lint && npm run typecheck && npm test
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+## Licence
+
+[MIT](LICENSE)

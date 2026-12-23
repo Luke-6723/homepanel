@@ -1,0 +1,31 @@
+[Unit]
+Description=homepanel agent (system actions)
+Documentation=https://github.com/Luke-6723/homepanel
+
+[Service]
+ExecStart=/usr/local/bin/homepanel agent
+Restart=on-failure
+RestartSec=2
+# A file change that is under way is finished before the agent stops.
+KillMode=mixed
+TimeoutStopSec=90
+UMask=0077
+RuntimeDirectory=homepanel
+RuntimeDirectoryMode=0755
+StateDirectory=homepanel
+StateDirectoryMode=0700
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+PrivateTmp=yes
+ProtectHome=yes
+ProtectClock=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

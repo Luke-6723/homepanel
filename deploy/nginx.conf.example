@@ -1,0 +1,23 @@
+# Example nginx site for homepanel. The installer fills in the @...@ values when it
+# is given --certificate and --certificate-key.
+server {
+    listen 443 ssl;
+    server_name @HOSTNAME@;
+
+    ssl_certificate @CERTIFICATE@;
+    ssl_certificate_key @CERTIFICATE_KEY@;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    # Only these networks may open the panel.
+@ALLOW@
+    deny all;
+
+    location / {
+        proxy_pass http://127.0.0.1:9180;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # homepanel trusts this for sign-in limits, so it must always be set here.
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 60s;
+    }
+}

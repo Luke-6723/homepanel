@@ -1,0 +1,43 @@
+[Unit]
+Description=homepanel web interface
+Documentation=https://github.com/Luke-6723/homepanel
+Wants=homepanel-agent.service
+After=network.target homepanel-agent.service
+
+[Service]
+ExecStart=/usr/local/bin/homepanel web
+EnvironmentFile=/etc/homepanel/web.env
+User=homepanel
+Group=homepanel
+Restart=on-failure
+RestartSec=2
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target
