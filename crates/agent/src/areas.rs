@@ -4,7 +4,7 @@ mod alerts;
 mod docker;
 mod logs;
 pub mod metrics;
-mod remote_access;
+pub mod remote_access;
 mod services;
 mod shares;
 mod storage;

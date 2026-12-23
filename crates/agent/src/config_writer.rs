@@ -248,7 +248,7 @@ fn refuse_if_changed(snapshot: &FileSnapshot) -> Result<(), AgentError> {
     })
 }
 
-fn difference(before: Option<&[u8]>, after: Option<&[u8]>) -> String {
+pub fn difference(before: Option<&[u8]>, after: Option<&[u8]>) -> String {
     let before = String::from_utf8_lossy(before.unwrap_or_default());
     let after = String::from_utf8_lossy(after.unwrap_or_default());
 

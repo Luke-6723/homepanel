@@ -10,6 +10,7 @@ repository = "https://github.com/Luke-6723/homepanel"
 
 [workspace.dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
+base64 = "0.22.1"
 getrandom = "0.4.4"
 homepanel-agent = { path = "crates/agent" }
 homepanel-protocol = { path = "crates/protocol" }
@@ -28,6 +29,7 @@ tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "rt-multi-
 tower = { version = "0.5.3", features = ["util"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+x25519-dalek = { version = "3.0.0", features = ["static_secrets", "zeroize"] }
 zeroize = { version = "1.9.2", features = ["derive", "std"] }
 
 [workspace.lints.rust]

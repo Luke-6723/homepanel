@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+base64.workspace = true
 getrandom.workspace = true
 homepanel-protocol.workspace = true
 nix.workspace = true
@@ -18,6 +19,7 @@ tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+x25519-dalek.workspace = true
 zeroize.workspace = true
 
 [lints]
@@ -50,3 +52,7 @@ path = "../../tests/command.rs"
 [[test]]
 name = "metrics"
 path = "../../tests/metrics.rs"
+
+[[test]]
+name = "remote_access"
+path = "../../tests/remote_access.rs"
