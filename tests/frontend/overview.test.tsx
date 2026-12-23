@@ -172,7 +172,7 @@ test('history has another range, a gap where readings are missing and a table', 
   if (chart === null) {
     throw new Error('The chart is missing.');
   }
-  expect(chart.querySelector('figcaption')?.textContent).toContain('average 10%, highest minute 77%');
+  expect(chart.querySelector('figcaption')?.textContent).toContain('average 10%, peak 77%');
   const line = chart.querySelector('.line-first')?.getAttribute('d') ?? '';
   expect(line.match(/M/g)).toHaveLength(2);
   expect(screen.queryByRole('heading', { name: 'Processor temperature' })).toBeNull();

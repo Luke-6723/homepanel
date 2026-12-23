@@ -130,7 +130,7 @@ export function HistoryChart(props: HistoryChartProps): ReactNode {
             <li key={reading}>
               {series.length > 1 && <LineKey index={index} />}
               {series.length > 1 && `${name}: `}
-              <span>average</span> <strong>{valueText(summary?.average[reading], format)}</strong>, highest minute{' '}
+              <span>average</span> <strong>{valueText(summary?.average[reading], format)}</strong>, peak{' '}
               <strong>{valueText(summary?.highest[reading], format)}</strong>
             </li>
           ))}
