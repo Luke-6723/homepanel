@@ -390,6 +390,21 @@ fn a_reading_around_its_limit_does_not_flap() {
 }
 
 #[test]
+fn a_full_filesystem_that_stops_answering_is_still_a_problem() {
+    let mut over = OverLimit::new();
+    let mut silent = overview(30, 95);
+    silent.filesystems[0].space = None;
+    assert_eq!(find(&silent, &mut over), []);
+
+    find(&overview(30, 95), &mut over);
+    for _ in 0..2 {
+        assert_eq!(kinds(&find(&silent, &mut over)), [ProblemKind::DiskSpace]);
+    }
+
+    assert_eq!(find(&overview(30, 10), &mut over), []);
+}
+
+#[test]
 fn bad_sectors_are_a_problem_until_acknowledged_and_failing_always_is() {
     let mut state = overview(30, 10);
     let mut over = OverLimit::new();

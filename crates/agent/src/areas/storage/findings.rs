@@ -24,6 +24,7 @@ pub fn find(
 ) -> Vec<Problem> {
     let mut problems = Vec::new();
     let mut still_over = OverLimit::new();
+    let mut still_unknown = OverLimit::new();
     let mut is_over = |key: String, value: i64, limit: i64, margin: i64| {
         let was_over = over_limit.contains(&key);
         let is_over = value >= limit || (was_over && value > limit - margin);
@@ -56,21 +57,25 @@ pub fn find(
     }
 
     for (mount_point, space) in watched_spaces(overview) {
-        let percent = used_percent(space);
+        let key = format!("used {mount_point}");
         let limit = i64::from(thresholds.disk_used_percent);
-        if is_over(
-            format!("used {mount_point}"),
-            percent,
-            limit,
-            CLEAR_BELOW_PERCENT,
-        ) {
-            problems.push(warning(
-                ProblemKind::DiskSpace,
-                mount_point,
-                format!("{mount_point} is almost full"),
-                format!("{percent}% is used. The limit is {limit}%."),
-            ));
-        }
+        let detail = match space.map(used_percent) {
+            Some(percent) if is_over(key.clone(), percent, limit, CLEAR_BELOW_PERCENT) => {
+                format!("{percent}% is used. The limit is {limit}%.")
+            }
+            // Not being able to look does not mean that there is room again.
+            None if over_limit.contains(&key) => {
+                still_unknown.insert(key);
+                "It was almost full when it last answered. It does not answer now.".to_owned()
+            }
+            _ => continue,
+        };
+        problems.push(warning(
+            ProblemKind::DiskSpace,
+            mount_point,
+            format!("{mount_point} is almost full"),
+            detail,
+        ));
     }
 
     for pool in &overview.pools {
@@ -83,13 +88,14 @@ pub fn find(
             ));
         }
     }
+    still_over.append(&mut still_unknown);
     *over_limit = still_over;
 
     problems
 }
 
 /// Pool members are left out, because mergerfs moves on to another one when one is full.
-fn watched_spaces(overview: &Overview) -> impl Iterator<Item = (&str, Space)> {
+fn watched_spaces(overview: &Overview) -> impl Iterator<Item = (&str, Option<Space>)> {
     let is_member = |path: &str| {
         overview
             .pools
@@ -107,9 +113,7 @@ fn watched_spaces(overview: &Overview) -> impl Iterator<Item = (&str, Space)> {
         .iter()
         .map(|pool| (pool.mount_point.as_str(), pool.space));
 
-    filesystems
-        .chain(pools)
-        .filter_map(|(mount_point, space)| Some((mount_point, space?)))
+    filesystems.chain(pools)
 }
 
 /// As `df` counts: space that only root may use is not available.
