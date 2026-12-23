@@ -4,9 +4,19 @@ A self-hosted web panel for managing one Linux home server. After installation,
 everything it covers is configured in the panel: no shell, no config files and no
 tokens.
 
-**Status: early.** This version has sign-in, sessions, settings and an activity
-log. Metrics, services, storage, Docker, shares, updates, alerts and remote access
-follow in later versions. [SPEC.md](SPEC.md) lists what each one will do.
+It covers:
+
+- live and past readings of the processor, memory, disks and network
+- services, logs and a terminal
+- disk health, preparing new disks and the storage pool
+- Docker containers, images, volumes and compose stacks
+- Samba and NFS shares, Ubuntu updates and restarts
+- alerts by Discord and email
+- remote access with WireGuard
+- the processor fan
+
+**Status: early.** It runs on one server so far. [SPEC.md](SPEC.md) lists what each part
+must do. Keep another way into your server, such as SSH.
 
 ## How it works
 
