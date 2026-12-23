@@ -128,6 +128,13 @@ impl Connection {
             self.wake.notified().await;
         }
     }
+
+    /// Waits until another page has the terminal.
+    pub async fn taken(&self) {
+        while self.shell.output().is_viewer(self.number) {
+            self.wake.notified().await;
+        }
+    }
 }
 
 impl Drop for Connection {

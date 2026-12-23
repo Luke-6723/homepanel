@@ -1,5 +1,6 @@
 mod launch;
 pub mod output;
+pub mod page;
 pub mod pty;
 pub mod shell;
 
@@ -11,18 +12,12 @@ use std::{
 };
 
 use homepanel_protocol::{
-    AgentError, StreamMessage,
-    areas::terminal::{
-        Request, Response, StreamRequest, TerminalControl, TerminalEvent, TerminalSize,
-    },
+    AgentError,
+    areas::terminal::{Request, Response, StreamRequest, TerminalEvent, TerminalSize},
 };
-use tokio::{process::Child, runtime::Handle, sync::Semaphore, task, time};
+use tokio::{process::Child, runtime::Handle, task, time};
 
-use self::{
-    output::Next,
-    pty::Pty,
-    shell::{Connection, Shell},
-};
+use self::{pty::Pty, shell::Shell};
 use super::{Context, Dependencies};
 use crate::{
     accounts::{Accounts, LinuxAccounts},
@@ -31,7 +26,7 @@ use crate::{
     service::unix_time,
     sessions::{self, Session},
     settings,
-    stream::{StreamChannel, StreamError, StreamReceiver, StreamSender},
+    stream::{StreamChannel, StreamError},
 };
 
 /// How long a terminal waits for its page to come back.
@@ -41,8 +36,6 @@ const CHECK_INTERVAL: Duration = Duration::from_secs(1);
 const STOP_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_PER_SESSION: usize = 10;
 const ID_BYTES: usize = 16;
-/// How much output may be on its way to a page, so that Ctrl+C stays quick.
-const MAX_UNSHOWN_BYTES: usize = 512 * 1024;
 
 type Shells = HashMap<String, Arc<Shell>>;
 
@@ -131,83 +124,23 @@ impl Terminal {
         &self,
         session: &Session,
         request: StreamRequest,
-        channel: StreamChannel,
+        mut channel: StreamChannel,
     ) -> Result<(), StreamError> {
         let StreamRequest::Attach { id, size } = request;
-        let StreamChannel {
-            mut sender,
-            receiver,
-        } = channel;
         let Some(shell) = self.find(session.id, &id) else {
-            return sender.send_json(&TerminalEvent::Gone).await;
+            return channel.sender.send_json(&TerminalEvent::Gone).await;
         };
-        let connection = Connection::new(Arc::clone(&shell), size)?;
-        let replay_bytes = connection.replay_bytes;
-        sender
-            .send_json(&TerminalEvent::Attached { replay_bytes })
-            .await?;
 
-        let room = Semaphore::new(MAX_UNSHOWN_BYTES);
-        tokio::select! {
-            result = self.pass_input(&shell, session.id, receiver, &room) => result,
-            result = pass_output(&connection, sender, &room) => result,
-        }
+        page::serve(shell, size, channel, || self.touch_session(session.id)).await
     }
 
-    async fn pass_input(
-        &self,
-        shell: &Shell,
-        session_id: i64,
-        mut receiver: StreamReceiver,
-        room: &Semaphore,
-    ) -> Result<(), StreamError> {
-        loop {
-            match receiver.receive().await? {
-                StreamMessage::Binary(bytes) => shell.pty().write_all(&bytes).await?,
-                StreamMessage::Text(text) => match serde_json::from_str(&text)? {
-                    TerminalControl::Resize(size) => shell.pty().resize(size)?,
-                    TerminalControl::Received { bytes } => {
-                        let unshown = MAX_UNSHOWN_BYTES.saturating_sub(room.available_permits());
-                        room.add_permits(bytes.min(unshown));
-                    }
-                    TerminalControl::Used => self.touch_session(session_id).await,
-                },
-            }
-        }
-    }
-
-    async fn touch_session(&self, session_id: i64) {
+    fn touch_session(&self, session_id: i64) {
         let database = Arc::clone(&self.database);
-        let touched = task::spawn_blocking(move || {
-            sessions::touch(&database.lock(), session_id, unix_time())
-        })
-        .await;
-
-        if let Ok(Err(error)) = touched {
-            tracing::error!("could not keep the session alive: {error}");
-        }
-    }
-}
-
-async fn pass_output(
-    connection: &Connection,
-    mut sender: StreamSender,
-    room: &Semaphore,
-) -> Result<(), StreamError> {
-    loop {
-        match connection.next().await {
-            Next::Bytes(bytes) => {
-                let length = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
-                sender.send_bytes(bytes).await?;
-                // It is only closed together with this stream.
-                if let Ok(permits) = room.acquire_many(length).await {
-                    permits.forget();
-                }
+        task::spawn_blocking(move || {
+            if let Err(error) = sessions::touch(&database.lock(), session_id, unix_time()) {
+                tracing::error!("could not keep the session alive: {error}");
             }
-            Next::Ended => return sender.send_json(&TerminalEvent::Ended).await,
-            Next::Taken => return sender.send_json(&TerminalEvent::Taken).await,
-            Next::Wait => {}
-        }
+        });
     }
 }
 

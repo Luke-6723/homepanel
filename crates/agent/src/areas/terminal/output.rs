@@ -131,7 +131,7 @@ impl Output {
         }
     }
 
-    fn is_viewer(&self, number: u64) -> bool {
+    pub fn is_viewer(&self, number: u64) -> bool {
         self.viewer
             .as_ref()
             .is_some_and(|viewer| viewer.number == number)
