@@ -31,6 +31,7 @@ struct State {
     pending: Pending,
     lists_fail: bool,
     needs_reboot: bool,
+    has_docker: bool,
     is_unit_running: bool,
     refuses_unit: bool,
     started: Vec<Vec<String>>,
@@ -83,6 +84,10 @@ impl Machine for FakeMachine {
         needs_reboot.then(|| Reboot {
             packages: vec!["linux-base".to_owned()],
         })
+    }
+
+    fn has_docker(&self) -> bool {
+        self.0.lock().unwrap().has_docker
     }
 
     fn start_unit(&self, _script: &Path, log: &Path, arguments: &[&str]) -> Result<(), String> {
@@ -360,6 +365,27 @@ fn nothing_else_starts_during_a_run() {
         assert!(matches!(result, Err(AgentError::InvalidInput(_))));
     }
     assert_eq!(panel.machine.0.lock().unwrap().reboots, 0);
+}
+
+#[test]
+fn docker_is_only_installed_when_there_is_none() {
+    let panel = Panel::new();
+    panel.machine.change(|state| state.has_docker = true);
+
+    let refused = panel.send(Request::InstallSoftware(Software::Docker));
+
+    assert!(matches!(refused, Err(AgentError::InvalidInput(_))));
+    assert!(panel.machine.0.lock().unwrap().started.is_empty());
+    assert_eq!(panel.audit()[0].result, AuditResult::Failed);
+
+    panel.machine.change(|state| state.has_docker = false);
+    panel
+        .send(Request::InstallSoftware(Software::Docker))
+        .unwrap();
+    assert_eq!(
+        panel.machine.0.lock().unwrap().started,
+        [["install", "docker.io", "docker-compose-v2"]]
+    );
 }
 
 #[test]

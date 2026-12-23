@@ -21,6 +21,15 @@ const REBOOT_PACKAGES: &str = "/run/reboot-required.pkgs";
 const PACKAGE_STATE: [&str; 2] = ["/var/lib/dpkg/status", "/var/lib/apt/lists"];
 /// Ubuntu touches this after every successful download of the lists.
 const LISTS_STAMP: &str = "/var/lib/apt/periodic/update-success-stamp";
+/// The program or the socket of any Docker, running or not.
+const DOCKER: [&str; 6] = [
+    "/usr/bin/docker",
+    "/usr/bin/dockerd",
+    "/usr/local/bin/docker",
+    "/usr/local/bin/dockerd",
+    "/snap/bin/docker",
+    "/run/docker.sock",
+];
 
 pub trait Machine: Send + Sync {
     fn pending(&self) -> Result<Pending, String>;
@@ -29,6 +38,8 @@ pub trait Machine: Send + Sync {
     fn lists_downloaded_at(&self) -> Option<i64>;
     fn download_lists(&self) -> Result<(), String>;
     fn needed_reboot(&self) -> Option<Reboot>;
+    /// From any source: Ubuntu, Docker's own packages, a snap or a manual installation.
+    fn has_docker(&self) -> bool;
     fn start_unit(&self, script: &Path, log: &Path, arguments: &[&str]) -> Result<(), String>;
     fn is_unit_running(&self) -> Result<bool, String>;
     fn reboot(&self) -> Result<(), String>;
@@ -86,6 +97,10 @@ impl Machine for Ubuntu {
         packages.dedup();
 
         Some(Reboot { packages })
+    }
+
+    fn has_docker(&self) -> bool {
+        DOCKER.iter().any(|path| Path::new(path).exists())
     }
 
     /// The unit refuses to be stopped, because the tool that restarts services after an

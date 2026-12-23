@@ -11,8 +11,9 @@ export HOME=/root LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
 # Keep changed settings files, and restart services that still use old libraries.
 export UCF_FORCE_CONFFOLD=1 NEEDRESTART_MODE=a
 
+# Better no installation than one that removes something the server already uses.
 apt_get() {
-  apt-get --yes --quiet \
+  apt-get --yes --quiet --no-remove \
     -o DPkg::Lock::Timeout=1800 \
     -o Dpkg::Use-Pty=0 \
     -o Dpkg::Options::=--force-confdef \

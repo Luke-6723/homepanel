@@ -119,11 +119,8 @@ impl Updates {
                 self.answer_start(context, Work::Updates(scope), outcome)
             }
             Request::InstallSoftware(software) => {
-                let mut arguments = vec!["install"];
-                arguments.extend(packages_of(software));
-                let work = Work::Software(software);
-                let outcome = self.start_run(context, work, &arguments);
-                self.answer_start(context, work, outcome)
+                let outcome = self.install_software(context, software);
+                self.answer_start(context, Work::Software(software), outcome)
             }
             Request::Reboot => {
                 let outcome = self.reboot();
@@ -218,6 +215,24 @@ impl Updates {
         }
 
         self.start_run(context, work, &arguments)
+    }
+
+    fn install_software(
+        &self,
+        context: &Context<'_>,
+        software: Software,
+    ) -> Result<(), AgentError> {
+        // Ubuntu's packages conflict with Docker's own, and would take their place.
+        if software == Software::Docker && self.machine.has_docker() {
+            return Err(AgentError::InvalidInput(
+                "Docker is already on this server. homepanel does not replace it.".to_owned(),
+            ));
+        }
+
+        let mut arguments = vec!["install"];
+        arguments.extend(packages_of(software));
+
+        self.start_run(context, Work::Software(software), &arguments)
     }
 
     fn start_run(
@@ -367,7 +382,7 @@ fn packages_of(software: Software) -> &'static [&'static str] {
         Software::NfsServer => &["nfs-kernel-server"],
         Software::Docker => &["docker.io", "docker-compose-v2"],
         Software::Mergerfs => &["mergerfs"],
-        Software::Wireguard => &["wireguard-tools"],
+        Software::Wireguard => &["wireguard-tools", "nftables"],
         Software::Smartmontools => &["smartmontools"],
     }
 }
