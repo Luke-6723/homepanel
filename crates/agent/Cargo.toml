@@ -75,9 +75,11 @@ path = "../../tests/updates.rs"
 name = "shares"
 path = "../../tests/shares.rs"
 
+[[test]]
 name = "remote_access"
 path = "../../tests/remote_access.rs"
 
+[[test]]
 name = "storage"
 path = "../../tests/storage.rs"
 
@@ -85,6 +87,7 @@ path = "../../tests/storage.rs"
 name = "storage_devices"
 path = "../../tests/storage_devices.rs"
 
+[[test]]
 name = "docker"
 path = "../../tests/docker.rs"
 
@@ -92,6 +95,7 @@ path = "../../tests/docker.rs"
 name = "docker_files"
 path = "../../tests/docker_files.rs"
 
+[[test]]
 name = "services"
 path = "../../tests/services.rs"
 

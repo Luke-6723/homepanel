@@ -11,7 +11,6 @@ repository = "https://github.com/Luke-6723/homepanel"
 [workspace.dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 base64 = "0.23"
-base64 = "0.22.1"
 futures-util = { version = "0.3.31", default-features = false }
 getrandom = "0.4.4"
 homepanel-agent = { path = "crates/agent" }
@@ -26,8 +25,7 @@ rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust-embed = "8.14.0"
 rustls = { version = "0.23.49", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
-rustix = { version = "1.1.7", features = ["fs"] }
-rustix = { version = "1.1.7", features = ["pty", "termios"] }
+rustix = { version = "1.1.7", features = ["fs", "pty", "termios"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"

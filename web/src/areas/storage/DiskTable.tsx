@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { Time } from '../../components/Time';
 import { formatBytes } from '../../lib/format';
+import { InstallSoftware } from '../updates/InstallSoftware';
 import { acknowledge, checkDisks } from './api';
 import type { Disk, Overview, Reading } from './api';
 import { diskTitle, healthState } from './describe';
@@ -217,9 +218,10 @@ export function DiskTable({
       </div>
       {check.error !== null && <ErrorNotice error={check.error} />}
       {!overview.can_read_health && (
-        <p>
-          Disk health cannot be read, because <code>smartmontools</code> is not installed.
-        </p>
+        <>
+          <p>Disk health cannot be read yet.</p>
+          <InstallSoftware software="smartmontools" onInstalled={onChanged} />
+        </>
       )}
       {overview.disks.length === 0 && <p>This server has no disks that homepanel can see.</p>}
       {overview.disks.length > 0 && (
