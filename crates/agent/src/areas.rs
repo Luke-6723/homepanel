@@ -29,6 +29,7 @@ use crate::{
     service::unix_time,
     sessions::Session,
     stream::{StreamChannel, StreamError},
+    work::WorkBoard,
 };
 
 /// What every area may use.
@@ -37,6 +38,7 @@ pub struct Dependencies {
     pub config_writer: Arc<ConfigWriter>,
     pub problems: Arc<ProblemBoard>,
     pub alert_endpoints: alerts::Endpoints,
+    pub work: WorkBoard,
     pub docker_tools: docker::Tools,
     /// Readable by root only. An area keeps its files in a folder of its own here.
     pub state_directory: PathBuf,
@@ -50,6 +52,7 @@ impl Dependencies {
             config_writer: Arc::new(ConfigWriter::new(Arc::clone(&database), backups)),
             problems: Arc::new(ProblemBoard::default()),
             alert_endpoints: alerts::Endpoints::default(),
+            work: WorkBoard::default(),
             docker_tools: docker::Tools::default(),
             state_directory: state_directory.to_owned(),
             database,

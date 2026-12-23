@@ -30,6 +30,9 @@ and need no change.
 - The agent runs in a systemd sandbox with its own mount namespace. A mount, a login shell
   or work that must survive a restart of the agent goes in its own unit, through
   `systemd-run` or `systemctl`.
+- Hold a guard from `dependencies.work` during long work that must not be cut off, and a
+  disruptive one during work that can restart the agent or the server. Call
+  `context.record` before work that destroys data as well as after it.
 - With no browser open the whole agent stays under 1% of one CPU core. Prefer events to
   polling, and stop live work when the last viewer leaves.
 

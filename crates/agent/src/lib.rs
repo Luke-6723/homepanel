@@ -16,6 +16,7 @@ mod sign_in_limits;
 pub mod socket;
 pub mod stream;
 pub mod thresholds;
+pub mod work;
 
 use std::{
     env,

@@ -106,3 +106,7 @@ path = "../../tests/logs.rs"
 [[test]]
 name = "terminal"
 path = "../../tests/terminal.rs"
+
+[[test]]
+name = "work"
+path = "../../tests/work.rs"
