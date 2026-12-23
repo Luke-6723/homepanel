@@ -20,3 +20,12 @@ fn a_program_that_hangs_is_stopped() {
 
     assert!(error.contains("did not finish"), "{error}");
 }
+
+#[test]
+fn input_reaches_the_program_and_then_ends() {
+    let printed = command::run_with_input("cat", &[], b"secret\n", LIMIT).unwrap();
+    assert_eq!(printed, "secret\n");
+
+    let error = command::run_with_input("cat", &[], &[b'a'; 5000], LIMIT).unwrap_err();
+    assert!(error.contains("too long"), "{error}");
+}

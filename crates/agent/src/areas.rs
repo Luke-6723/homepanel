@@ -11,7 +11,10 @@ mod storage;
 mod terminal;
 mod updates;
 
-use std::{path::Path, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use homepanel_protocol::{
     AgentError, AuditAction, AuditResult,
@@ -34,6 +37,8 @@ pub struct Dependencies {
     pub config_writer: Arc<ConfigWriter>,
     pub problems: Arc<ProblemBoard>,
     pub alert_endpoints: alerts::Endpoints,
+    /// Readable by root only. An area keeps its files in a folder of its own here.
+    pub state_directory: PathBuf,
 }
 
 impl Dependencies {
@@ -44,6 +49,7 @@ impl Dependencies {
             config_writer: Arc::new(ConfigWriter::new(Arc::clone(&database), backups)),
             problems: Arc::new(ProblemBoard::default()),
             alert_endpoints: alerts::Endpoints::default(),
+            state_directory: state_directory.to_owned(),
             database,
         }
     }
