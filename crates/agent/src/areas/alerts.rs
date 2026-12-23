@@ -44,6 +44,7 @@ use crate::{
     problems::ProblemBoard,
     service::{new_token, server_name, unix_time},
     settings,
+    sign_in_limits::network_of,
     stream::{StreamChannel, StreamError},
     thresholds,
 };
@@ -702,17 +703,6 @@ fn note_sign_in(
     };
 
     store::add_alert(connection, &alert, channels)
-}
-
-/// Devices change the second half of their IPv6 address all the time.
-fn network_of(address: IpAddr) -> String {
-    match address.to_canonical() {
-        IpAddr::V4(address) => address.to_string(),
-        IpAddr::V6(address) => {
-            let [first, second, third, fourth, ..] = address.segments();
-            format!("{first:x}:{second:x}:{third:x}:{fourth:x}::/64")
-        }
-    }
 }
 
 fn is_same(problem: &Problem, kind: ProblemKind, subject: &str) -> bool {

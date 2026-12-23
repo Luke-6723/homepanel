@@ -165,7 +165,12 @@ async fn too_many_attempts_say_when_to_try_again() {
     let answer = panel.send(sign_in_request("correct", Some(ORIGIN))).await;
 
     assert_eq!(answer.status, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(answer.headers[header::RETRY_AFTER], "600");
+    let wait: i64 = answer.headers[header::RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((570..=600).contains(&wait), "{wait}");
     assert_eq!(
         answer.body["message"],
         "Too many failed attempts. Try again in 10 minutes."

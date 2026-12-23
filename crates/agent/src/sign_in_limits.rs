@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::database::DatabaseError;
@@ -101,4 +103,15 @@ fn count_failures(connection: &Connection, subject: &str) -> Result<i64, Databas
     )?;
 
     Ok(count)
+}
+
+/// Devices change the second half of their IPv6 address all the time.
+pub fn network_of(address: IpAddr) -> String {
+    match address.to_canonical() {
+        IpAddr::V4(address) => address.to_string(),
+        IpAddr::V6(address) => {
+            let [first, second, third, fourth, ..] = address.segments();
+            format!("{first:x}:{second:x}:{third:x}:{fourth:x}::/64")
+        }
+    }
 }

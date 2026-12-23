@@ -1,6 +1,9 @@
 use std::{
     net::IpAddr,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -24,6 +27,10 @@ use crate::{
 
 /// Every failed sign-in takes this long, so its duration does not say why it failed.
 const FAILED_SIGN_IN_DURATION: Duration = Duration::from_secs(2);
+/// Sign-ins are slow on purpose and need no session, so they may only use a part of the
+/// connections of the agent.
+const MAX_SIGN_INS_AT_ONCE: usize = 32;
+const BUSY_RETRY_SECONDS: i64 = 5;
 const MAX_USERNAME_BYTES: usize = 256;
 const TOKEN_BYTES: usize = 32;
 
@@ -35,6 +42,29 @@ pub struct Service {
     areas: Areas,
     clock: Clock,
     failed_sign_in_duration: Duration,
+    sign_ins: AtomicUsize,
+}
+
+/// One place among the sign-ins that run at the same time.
+struct SignInPlace<'a>(&'a AtomicUsize);
+
+impl<'a> SignInPlace<'a> {
+    fn take(sign_ins: &'a AtomicUsize) -> Result<Self, AgentError> {
+        let place = Self(sign_ins);
+        if sign_ins.fetch_add(1, Ordering::Relaxed) >= MAX_SIGN_INS_AT_ONCE {
+            return Err(AgentError::TooManyAttempts {
+                retry_after_seconds: BUSY_RETRY_SECONDS,
+            });
+        }
+
+        Ok(place)
+    }
+}
+
+impl Drop for SignInPlace<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl From<DatabaseError> for AgentError {
@@ -56,6 +86,7 @@ impl Service {
             areas,
             clock: Box::new(unix_time),
             failed_sign_in_duration: FAILED_SIGN_IN_DURATION,
+            sign_ins: AtomicUsize::new(0),
         }
     }
 
@@ -117,9 +148,10 @@ impl Service {
         client_address: IpAddr,
     ) -> Result<Response, AgentError> {
         let started = Instant::now();
+        let _place = SignInPlace::take(&self.sign_ins)?;
         let subjects = [
             limit_subject("user", username),
-            limit_subject("address", &client_address.to_string()),
+            limit_subject("address", &sign_in_limits::network_of(client_address)),
         ];
 
         self.begin_attempt(&subjects)?;

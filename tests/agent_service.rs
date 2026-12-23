@@ -482,3 +482,48 @@ fn only_a_hash_of_the_token_is_stored_in_a_private_file() {
         assert_eq!(mode & 0o777, 0o600, "{path:?} is readable by others");
     }
 }
+
+#[test]
+fn addresses_of_one_ipv6_network_share_their_limit() {
+    let panel = Panel::new();
+    for host in 1..=5 {
+        let from = format!("2001:db8:0:1::{host}");
+        let refused = panel.sign_in(&format!("user{host}"), "wrong", &from);
+        assert!(matches!(refused, Err(AgentError::SignInFailed)));
+    }
+
+    assert!(matches!(
+        panel.sign_in("alice", "correct", "2001:db8:0:1::ffff"),
+        Err(AgentError::TooManyAttempts { .. })
+    ));
+    assert!(panel.sign_in("alice", "correct", "2001:db8:0:2::1").is_ok());
+}
+
+#[test]
+fn sign_ins_cannot_use_up_the_agent() {
+    let accounts = FakeAccounts {
+        check_duration: Duration::from_millis(500),
+        ..FakeAccounts::default()
+    };
+    let panel = Panel::with(accounts, Duration::ZERO);
+
+    let refused = std::thread::scope(|scope| {
+        let attempts: Vec<_> = (0..60)
+            .map(|host| {
+                let panel = &panel;
+                scope.spawn(move || {
+                    let from = format!("192.0.2.{host}");
+                    panel.sign_in(&format!("user{host}"), "wrong", &from)
+                })
+            })
+            .collect();
+        attempts
+            .into_iter()
+            .map(|attempt| attempt.join().unwrap())
+            .filter(|result| matches!(result, Err(AgentError::TooManyAttempts { .. })))
+            .count()
+    });
+
+    assert!(refused >= 28, "{refused}");
+    assert!(panel.sign_in("alice", "correct", HOME).is_ok());
+}
