@@ -4,12 +4,14 @@ import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { PageTitle } from '../../components/PageTitle';
+import { CardSkeleton, Skeleton } from '../../components/Skeleton';
 import { ResourceView } from '../../components/ResourceView';
 import { Table, TableHead } from '../../components/ui/table';
 import { EmptyState } from '../../components/EmptyState';
 import { Card } from '../../components/ui/card';
 import { countOf } from '../../lib/format';
 import { useLive } from '../../lib/useLive';
+import { isLoading } from '../../lib/useResource';
 import { UnitRow } from './UnitRow';
 import { unitsSchema } from './api';
 import type { Unit } from './api';
@@ -124,7 +126,7 @@ export function ServicesPage(): ReactNode {
 
   return (
     <>
-      <PageTitle area="Services">{titleFor(units.data)}</PageTitle>
+      <PageTitle area="Services" isLoading={isLoading(units)}>{titleFor(units.data)}</PageTitle>
       <search className="flex flex-wrap items-end gap-3">
         <label className="flex-[1_1_220px]">
           Search
@@ -163,7 +165,16 @@ export function ServicesPage(): ReactNode {
           Failed only
         </label>
       </search>
-      <ResourceView resource={units}>
+      <ResourceView
+        resource={units}
+        name="units"
+        skeleton={
+          <>
+            <Skeleton className="w-20" />
+            <CardSkeleton />
+          </>
+        }
+      >
         {(loaded) => <UnitTable units={loaded} filter={filter} />}
       </ResourceView>
     </>

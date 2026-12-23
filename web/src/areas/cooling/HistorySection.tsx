@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ResourceView } from '../../components/ResourceView';
+import { Skeleton } from '../../components/Skeleton';
 import { Section } from '../../components/Section';
 import { CardPanel } from '../../components/ui/card';
 import type { LoadOptions } from '../../lib/api';
@@ -69,7 +70,11 @@ export function HistorySection({ hasFan }: { hasFan: boolean }): ReactNode {
       }
     >
       <CardPanel className="flex flex-col gap-3">
-        <ResourceView resource={history}>
+        <ResourceView
+          resource={history}
+          name="history"
+          skeleton={<Skeleton className="h-96 rounded-xl" />}
+        >
           {(loaded) => (
             <>
               {loaded.points.length === 0 && (

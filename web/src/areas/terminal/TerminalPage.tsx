@@ -40,6 +40,26 @@ interface Parts {
   connection: TerminalConnection;
 }
 
+/** Keeps the place of the buttons that appear once the terminal is open. */
+function ButtonSpace(): ReactNode {
+  return (
+    <div className="contents *:invisible">
+      <Button size="sm">
+        <Copy />
+        Copy
+      </Button>
+      <Button size="sm">
+        <ClipboardPaste />
+        Paste
+      </Button>
+      <Button size="sm">
+        <X />
+        Close terminal
+      </Button>
+    </div>
+  );
+}
+
 export function TerminalPage(): ReactNode {
   const host = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLElement>(null);
@@ -163,10 +183,11 @@ export function TerminalPage(): ReactNode {
               Open a new terminal
             </Button>
           )}
+          {status === 'connecting' && <ButtonSpace />}
           {isUsable && parts !== null && (
             <>
               <Button
-              size="sm"
+                size="sm"
                 ref={firstButton}
                 onClick={() => {
                   copy(parts.screen);
@@ -176,7 +197,7 @@ export function TerminalPage(): ReactNode {
                 Copy
               </Button>
               <Button
-              size="sm"
+                size="sm"
                 onClick={() => {
                   paste(parts.screen);
                 }}

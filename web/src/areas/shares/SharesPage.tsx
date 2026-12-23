@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 
 import { PageTitle } from '../../components/PageTitle';
+import { CardSkeleton } from '../../components/Skeleton';
 import { ResourceView } from '../../components/ResourceView';
 import { Section } from '../../components/Section';
 import { CardPanel } from '../../components/ui/card';
 import { countOf } from '../../lib/format';
-import { useResource } from '../../lib/useResource';
+import { isLoading, useResource } from '../../lib/useResource';
 import { InstallSoftware } from '../updates/InstallSoftware';
 import { fetchShares } from './api';
 import type { SharesOverview } from './api';
@@ -38,8 +39,17 @@ export function SharesPage(): ReactNode {
 
   return (
     <>
-      <PageTitle area="Shares">{titleFor(shares.data)}</PageTitle>
-      <ResourceView resource={shares}>
+      <PageTitle area="Shares" isLoading={isLoading(shares)}>{titleFor(shares.data)}</PageTitle>
+      <ResourceView
+        resource={shares}
+        name="shares"
+        skeleton={
+          <>
+            <CardSkeleton />
+            <CardSkeleton />
+          </>
+        }
+      >
         {({ samba, nfs }) => (
           <>
             {samba !== null && <SambaSection samba={samba} onChanged={reload} />}

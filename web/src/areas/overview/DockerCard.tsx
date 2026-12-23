@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { ResourceView } from '../../components/ResourceView';
+import { RowsSkeleton } from '../../components/Skeleton';
 import { Badge } from '../../components/ui/badge';
 import type { BadgeVariant } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -94,7 +95,11 @@ export function DockerCard({ isLossReported }: { isLossReported: boolean }): Rea
         </Button>
       </CardHeader>
       <CardPanel className="pb-2.5">
-        <ResourceView resource={withoutRepeatedError(docker, isLossReported)}>
+        <ResourceView
+          resource={withoutRepeatedError(docker, isLossReported)}
+          name="docker"
+          skeleton={<RowsSkeleton className="-mx-5" />}
+        >
           {(overview) => <DockerState overview={overview} />}
         </ResourceView>
       </CardPanel>

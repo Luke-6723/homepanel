@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { PageTitle } from '../../components/PageTitle';
+import { CardSkeleton } from '../../components/Skeleton';
 import { ResourceView } from '../../components/ResourceView';
 import { fetchSettings } from '../../lib/api';
 import { useResource } from '../../lib/useResource';
@@ -15,7 +16,17 @@ export function SettingsPage(): ReactNode {
   return (
     <>
       <PageTitle area="Settings">Settings</PageTitle>
-      <ResourceView resource={settings}>
+      <ResourceView
+        resource={settings}
+        name="settings"
+        skeleton={
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-4">
+            <CardSkeleton hasRows={false} className="min-h-62" />
+            <CardSkeleton hasRows={false} className="min-h-62" />
+            <CardSkeleton hasRows={false} className="min-h-62" />
+          </div>
+        }
+      >
         {(loaded) => (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-4">
             <ThemeForm savedTheme={loaded.theme} />

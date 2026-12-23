@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { PageTitle } from '../../components/PageTitle';
+import { CardSkeleton } from '../../components/Skeleton';
 import { ResourceView } from '../../components/ResourceView';
 import { Time } from '../../components/Time';
 import { Button } from '../../components/ui/button';
@@ -14,7 +15,7 @@ import { toApiError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
 import { countOf } from '../../lib/format';
 import { useLive } from '../../lib/useLive';
-import { useResource } from '../../lib/useResource';
+import { isLoading, useResource } from '../../lib/useResource';
 import { fetchUpdates, installUpdates, refreshLists, runPath, runUpdateSchema } from './api';
 import type { Scope, UpdatesOverview } from './api';
 import { LatestRun } from './LatestRun';
@@ -179,9 +180,9 @@ export function UpdatesPage(): ReactNode {
 
   return (
     <>
-      <PageTitle area="Updates">{titleFor(updates.data, isInstalling)}</PageTitle>
+      <PageTitle area="Updates" isLoading={isLoading(updates)}>{titleFor(updates.data, isInstalling)}</PageTitle>
       {run !== null && isInstalling && <LatestRun run={run} />}
-      <ResourceView resource={updates}>
+      <ResourceView resource={updates} name="packages" skeleton={<CardSkeleton />}>
         {(overview) => (
           <>
             {overview.reboot !== null && (

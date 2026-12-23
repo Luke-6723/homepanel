@@ -3,12 +3,13 @@ import type { ReactNode } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
 
 import { PageTitle } from '../../components/PageTitle';
+import { CardSkeleton } from '../../components/Skeleton';
 import { ResourceView } from '../../components/ResourceView';
 import { Card } from '../../components/ui/card';
 import { ViewTabs } from '../../components/ViewTabs';
 import { Notice } from '../../components/Notice';
 import type { LoadOptions } from '../../lib/api';
-import { useResource } from '../../lib/useResource';
+import { isLoading, useResource } from '../../lib/useResource';
 import { NotFoundPage } from '../../pages/NotFoundPage';
 import { fetchOverview } from './api';
 import type { Overview } from './api';
@@ -67,6 +68,24 @@ function Pools({ overview, onChanged }: StorageViewProps): ReactNode {
   ));
 }
 
+interface StorageTabsProps {
+  disks?: number;
+  filesystems?: number;
+}
+
+function StorageTabs({ disks, filesystems }: StorageTabsProps): ReactNode {
+  return (
+    <ViewTabs
+      label="Storage"
+      views={[
+        { to: '/storage', name: 'Pool' },
+        { to: '/storage/disks', name: 'Disks', count: disks },
+        { to: '/storage/filesystems', name: 'Filesystems', count: filesystems },
+      ]}
+    />
+  );
+}
+
 function StorageState(props: StorageViewProps): ReactNode {
   const { overview, onChanged } = props;
 
@@ -74,14 +93,7 @@ function StorageState(props: StorageViewProps): ReactNode {
     <>
       {overview.preparation !== null && <PreparationNotice preparation={overview.preparation} />}
       {overview.degraded_raids.length > 0 && <DegradedRaids raids={overview.degraded_raids} />}
-      <ViewTabs
-        label="Storage"
-        views={[
-          { to: '/storage', name: 'Pool' },
-          { to: '/storage/disks', name: 'Disks', count: overview.disks.length },
-          { to: '/storage/filesystems', name: 'Filesystems', count: overview.filesystems.length },
-        ]}
-      />
+      <StorageTabs disks={overview.disks.length} filesystems={overview.filesystems.length} />
       <Routes>
         <Route index element={<Pools {...props} />} />
         <Route path="disks" element={<DiskList overview={overview} onChanged={onChanged} />} />
@@ -108,10 +120,23 @@ export function StoragePage(): ReactNode {
 
   return (
     <>
-      <PageTitle area="Storage" action={canCheck && <CheckButton onChanged={storage.reload} />}>
+      <PageTitle
+        area="Storage"
+        isLoading={isLoading(storage)}
+        action={canCheck && <CheckButton onChanged={storage.reload} />}
+      >
         {describeStorage(storage.data)}
       </PageTitle>
-      <ResourceView resource={storage}>
+      <ResourceView
+        resource={storage}
+        name="storage"
+        skeleton={
+          <>
+            <StorageTabs />
+            <CardSkeleton />
+          </>
+        }
+      >
         {(overview) => <StorageState overview={overview} onChanged={storage.reload} />}
       </ResourceView>
     </>

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { ResourceView } from '../../components/ResourceView';
+import { CardSkeleton } from '../../components/Skeleton';
 import type { LoadOptions } from '../../lib/api';
 import { countOf } from '../../lib/format';
 import { fetchHistory } from '../../lib/metrics';
@@ -93,7 +94,18 @@ export function HistorySection(): ReactNode {
           </select>
         </label>
       </div>
-      <ResourceView resource={history}>
+      <ResourceView
+        resource={history}
+        name="history"
+        skeleton={
+          <div className="grid auto-rows-fr grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-4">
+            <CardSkeleton hasRows={false} className="min-h-70" />
+            <CardSkeleton hasRows={false} className="min-h-70" />
+            <CardSkeleton hasRows={false} className="min-h-70" />
+            <CardSkeleton hasRows={false} className="min-h-70" />
+          </div>
+        }
+      >
         {(loaded) => (
           <>
             <Charts history={loaded} />

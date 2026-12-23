@@ -87,7 +87,7 @@ export function ActiveSessions(): ReactNode {
           <ErrorNotice error={error} />
         </CardPanel>
       )}
-      <ResourceView resource={sessions}>
+      <ResourceView resource={sessions} name="sessions">
         {(loaded) => (
           <Table>
             <thead>

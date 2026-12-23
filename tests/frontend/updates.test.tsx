@@ -1,5 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import { InstallSoftware } from '../../web/src/areas/updates/InstallSoftware';
@@ -58,7 +59,7 @@ test('security updates are marked and can be installed alone', async () => {
     'GET /api/updates': () => json(overview),
     'POST /api/updates/install': install,
   });
-  render(<UpdatesPage />);
+  render(<UpdatesPage />, { wrapper: MemoryRouter });
 
   expect(await screen.findByText('1 security update is ready')).toBeTruthy();
   expect(screen.getByRole('row', { name: /openssl/ }).textContent).toContain('Security');
@@ -71,7 +72,7 @@ test('security updates are marked and can be installed alone', async () => {
 test('a running installation shows its output and then what it kept', async () => {
   const user = userEvent.setup();
   const calls = fakeServer({ 'GET /api/updates': () => json(overview) });
-  render(<UpdatesPage />);
+  render(<UpdatesPage />, { wrapper: MemoryRouter });
   await screen.findByText('1 security update is ready');
 
   send(run);
@@ -94,7 +95,7 @@ test('a restart needs a confirmation', async () => {
     'GET /api/updates': () => json({ ...nothing, reboot: { packages: ['linux-base'] } }),
     'POST /api/updates/reboot': restart,
   });
-  render(<UpdatesPage />);
+  render(<UpdatesPage />, { wrapper: MemoryRouter });
 
   await user.click(await screen.findByRole('button', { name: 'Restart server' }));
   expect(restart).not.toHaveBeenCalled();
@@ -113,7 +114,7 @@ test('a refusal says what the server is busy with', async () => {
     'POST /api/updates/reboot': refuse,
     'POST /api/updates/install': refuse,
   });
-  render(<UpdatesPage />);
+  render(<UpdatesPage />, { wrapper: MemoryRouter });
 
   await user.click(await screen.findByRole('button', { name: 'Install all updates' }));
   expect((await screen.findByRole('alert')).textContent).toBe(message);
@@ -126,7 +127,7 @@ test('a refusal says what the server is busy with', async () => {
 
 test('nothing to install is said plainly', async () => {
   fakeServer({ 'GET /api/updates': () => json(nothing) });
-  render(<UpdatesPage />);
+  render(<UpdatesPage />, { wrapper: MemoryRouter });
 
   expect(await screen.findByText('Everything is up to date')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Install/ })).toBeNull();

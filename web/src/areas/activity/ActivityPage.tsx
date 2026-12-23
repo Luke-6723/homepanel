@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { PageTitle } from '../../components/PageTitle';
+import { CardSkeleton } from '../../components/Skeleton';
 import { ResourceView } from '../../components/ResourceView';
 import { Time } from '../../components/Time';
 import { Badge } from '../../components/ui/badge';
@@ -15,7 +16,7 @@ import { fetchAudit, toApiError } from '../../lib/api';
 import type { ApiError, LoadOptions } from '../../lib/api';
 import { countOf, describeEntry } from '../../lib/format';
 import type { AuditEntry, AuditPage } from '../../lib/schemas';
-import { useResource } from '../../lib/useResource';
+import { isLoading, useResource } from '../../lib/useResource';
 
 function titleFor(page: AuditPage | null): string {
   if (page === null) {
@@ -142,8 +143,10 @@ export function ActivityPage(): ReactNode {
 
   return (
     <>
-      <PageTitle area="Activity">{titleFor(audit.data)}</PageTitle>
-      <ResourceView resource={audit}>{(page) => <EntryList firstPage={page} />}</ResourceView>
+      <PageTitle area="Activity" isLoading={isLoading(audit)}>{titleFor(audit.data)}</PageTitle>
+      <ResourceView resource={audit} name="entries" skeleton={<CardSkeleton />}>
+        {(page) => <EntryList firstPage={page} />}
+      </ResourceView>
     </>
   );
 }

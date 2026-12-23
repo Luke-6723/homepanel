@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ResourceView } from '../../components/ResourceView';
+import { Skeleton } from '../../components/Skeleton';
 import type { LoadOptions } from '../../lib/api';
 import { useResource } from '../../lib/useResource';
 import { fetchStack, removeStack } from './api';
@@ -40,7 +41,11 @@ export function RemoveStackDialog({ stack, path, onClose }: RemoveStackDialogPro
         and mounted folders are lost. This cannot be undone.
       </p>
       <p>The files next to {path} stay.</p>
-      <ResourceView resource={detail}>
+      <ResourceView
+        resource={detail}
+        name="remove-stack"
+        skeleton={<Skeleton className="h-24 rounded-lg" />}
+      >
         {() => (
           <>
             {volumes.length === 0 && <p>It has no volumes.</p>}

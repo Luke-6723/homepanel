@@ -32,6 +32,17 @@ async function findAccess(options: LoadOptions): Promise<Access> {
   }
 }
 
+const SIGNED_IN_KEY = 'homepanel-signed-in';
+
+/** Only decides what to show while the server is asked. */
+function wasSignedIn(): boolean {
+  return localStorage.getItem(SIGNED_IN_KEY) === 'true';
+}
+
+function rememberSignedIn(isSignedIn: boolean): void {
+  localStorage.setItem(SIGNED_IN_KEY, String(isSignedIn));
+}
+
 export function App(): ReactNode {
   const start = useResource(findAccess);
   const [laterAccess, setLaterAccess] = useState<Access | null>(null);
@@ -56,7 +67,11 @@ export function App(): ReactNode {
   }, [access]);
 
   useEffect(() => {
-    if (access?.status === 'signed_in') {
+    if (access === null) {
+      return;
+    }
+    rememberSignedIn(access.status === 'signed_in');
+    if (access.status === 'signed_in') {
       applyTheme(access.session.theme);
     }
   }, [access]);
@@ -67,10 +82,19 @@ export function App(): ReactNode {
 
   if (access === null) {
     return (
-      <main className="sign-in">
-        {start.error === null && <p role="status">Loading</p>}
-        {start.error !== null && <ErrorNotice error={start.error} onRetry={start.reload} />}
-      </main>
+      <>
+        {start.error === null && wasSignedIn() && <Shell session={null} />}
+        {start.error === null && (
+          <p role="status" className="visually-hidden">
+            Loading
+          </p>
+        )}
+        {start.error !== null && (
+          <main className="p-4">
+            <ErrorNotice error={start.error} onRetry={start.reload} />
+          </main>
+        )}
+      </>
     );
   }
   if (access.status === 'signed_out') {

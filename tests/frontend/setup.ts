@@ -4,7 +4,31 @@ import { afterEach, vi } from 'vitest';
 vi.stubGlobal('matchMedia', () => new EventTarget());
 vi.stubGlobal('scrollTo', () => undefined);
 
+/** Reports once, when it starts. Elements have no size here unless a test gives them one. */
+class FakeResizeObserver implements ResizeObserver {
+  readonly #callback: ResizeObserverCallback;
+
+  constructor(callback: ResizeObserverCallback) {
+    this.#callback = callback;
+  }
+
+  observe(): void {
+    this.#callback([], this);
+  }
+
+  unobserve(): void {
+    // Nothing is watched.
+  }
+
+  disconnect(): void {
+    // Nothing is watched.
+  }
+}
+
+vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
 });

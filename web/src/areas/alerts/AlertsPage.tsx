@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import { useLocation } from 'react-router';
 
 import { PageTitle } from '../../components/PageTitle';
+import { CardSkeleton } from '../../components/Skeleton';
 import { ResourceView } from '../../components/ResourceView';
 import { Section } from '../../components/Section';
-import { useResource } from '../../lib/useResource';
+import { isLoading, useResource } from '../../lib/useResource';
 import { AlertHistory } from './AlertHistory';
 import { fetchSetup } from './api';
 import type { Setup } from './api';
@@ -57,8 +58,17 @@ function AlertsOverview(): ReactNode {
 
   return (
     <>
-      <PageTitle area="Alerts">{titleFor(setup.data)}</PageTitle>
-      <ResourceView resource={setup}>
+      <PageTitle area="Alerts" isLoading={isLoading(setup)}>{titleFor(setup.data)}</PageTitle>
+      <ResourceView
+        resource={setup}
+        name="setup"
+        skeleton={
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] items-start gap-4">
+            <CardSkeleton className="h-70" />
+            <CardSkeleton hasRows={false} className="h-140" />
+          </div>
+        }
+      >
         {(loaded) => (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] items-start gap-4">
             <Section title="Ways to send" description="Alerts go to every one that is on.">

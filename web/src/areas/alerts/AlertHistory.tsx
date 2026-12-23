@@ -132,7 +132,7 @@ export function AlertHistory(): ReactNode {
 
   return (
     <Section title="History" description="Alerts of the last 90 days.">
-      <ResourceView resource={history}>
+      <ResourceView resource={history} name="history">
         {(loaded) => (
           <>
             {loaded.alerts.length === 0 && (

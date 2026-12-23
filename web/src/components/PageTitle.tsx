@@ -2,6 +2,8 @@ import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
+import { Skeleton } from './Skeleton';
+
 interface PageTitleProps {
   area: string;
   /** What the page is about, when that is one thing in the area, for example one stack. */
@@ -10,12 +12,14 @@ interface PageTitleProps {
   back?: string;
   /** The situation in a few words. Left out when it only repeats the title. */
   children?: ReactNode;
+  /** The situation is not known yet. A grey bar keeps its place. */
+  isLoading?: boolean;
   /** The main thing to do on this page. */
   action?: ReactNode;
 }
 
 export function PageTitle(props: PageTitleProps): ReactNode {
-  const { area, title = area, back, children = title, action } = props;
+  const { area, title = area, back, children = title, isLoading = false, action } = props;
   const documentTitle = [...new Set([title, area, 'homepanel'])].join(' - ');
 
   return (
@@ -33,7 +37,12 @@ export function PageTitle(props: PageTitleProps): ReactNode {
           </Link>
         )}
         <h1 className="text-2xl leading-tight font-semibold tracking-tight">{title}</h1>
-        {children !== title && (
+        {isLoading && (
+          <p className="loading mt-1 py-[3px]">
+            <Skeleton className="w-44" />
+          </p>
+        )}
+        {!isLoading && children !== title && (
           <p data-slot="page-status" className="mt-1 text-sm text-muted-foreground">
             {children}
           </p>

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { PageTitle } from '../../components/PageTitle';
+import { CardSkeleton } from '../../components/Skeleton';
 import { ResourceView } from '../../components/ResourceView';
 import { Button } from '../../components/ui/button';
 import { Table, TableCell, TableHead, TableRow, TableRowHead } from '../../components/ui/table';
@@ -12,7 +13,7 @@ import { Section } from '../../components/Section';
 import { Badge } from '../../components/ui/badge';
 import { Card } from '../../components/ui/card';
 import { countOf } from '../../lib/format';
-import { useResource } from '../../lib/useResource';
+import { isLoading, useResource } from '../../lib/useResource';
 import { InstallSoftware } from '../updates/InstallSoftware';
 import { Devices } from './Devices';
 import { EndpointForm } from './EndpointForm';
@@ -198,11 +199,21 @@ export function RemoteAccessPage(): ReactNode {
     <>
       <PageTitle
         area="Remote access"
+        isLoading={isLoading(overview)}
         action={setup !== null && <PowerSwitch setup={setup} onChange={overview.reload} />}
       >
         {describe(overview.data)}
       </PageTitle>
-      <ResourceView resource={overview}>
+      <ResourceView
+        resource={overview}
+        name="setup"
+        skeleton={
+          <>
+            <CardSkeleton hasRows={false} className="h-90" />
+            <CardSkeleton />
+          </>
+        }
+      >
         {(loaded) => (
           <>
             {loaded.setup === null && <FirstSetup overview={loaded} onChange={overview.reload} />}

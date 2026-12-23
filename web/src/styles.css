@@ -127,7 +127,39 @@
   }
 }
 
+/* Placeholders wait a moment, so that a quick answer does not make them flash. */
+.loading {
+  animation: loading-in 200ms 120ms backwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading {
+    animation:
+      loading-in 200ms 120ms backwards,
+      loading-pulse 1.6s 320ms ease-in-out infinite;
+  }
+}
+
+@keyframes loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes loading-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
 @layer base {
+  /* The page keeps its width when the scrollbar appears. */
+  @media (min-width: 761px) {
+    html {
+      scrollbar-gutter: stable;
+    }
+  }
+
   * {
     border-color: var(--border);
   }

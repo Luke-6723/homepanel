@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { expect, test, vi } from 'vitest';
 
 import { RemoteAccessPage } from '../../web/src/areas/remote-access/RemoteAccessPage';
@@ -44,7 +45,7 @@ test('the first setup sends the chosen address and the free port', async () => {
     'GET /api/remote-access': () => json({ ...overview, setup: null }),
     'POST /api/remote-access/setup': setUp,
   });
-  render(<RemoteAccessPage />);
+  render(<RemoteAccessPage />, { wrapper: MemoryRouter });
 
   expect(await screen.findByText('Remote access is not set up')).toBeTruthy();
   expect(screen.getByRole('row', { name: 'wg0 Up' })).toBeTruthy();
@@ -61,7 +62,7 @@ test('the public address is only looked up when asked', async () => {
     'GET /api/remote-access': () => json({ ...overview, setup: null }),
     'POST /api/remote-access/public-address': () => json({ address: '198.51.100.7' }),
   });
-  render(<RemoteAccessPage />);
+  render(<RemoteAccessPage />, { wrapper: MemoryRouter });
 
   await user.click(await screen.findByRole('button', { name: 'Find the address' }));
 
@@ -70,7 +71,7 @@ test('the public address is only looked up when asked', async () => {
 
 test('the page says what to forward and whether a device made contact', async () => {
   fakeServer({ 'GET /api/remote-access': () => json(overview) });
-  render(<RemoteAccessPage />);
+  render(<RemoteAccessPage />, { wrapper: MemoryRouter });
 
   expect(await screen.findByText('1 device connected')).toBeTruthy();
   expect(screen.getByText('UDP port 51820')).toBeTruthy();
@@ -85,7 +86,7 @@ test('a new device is shown once and its key leaves the page on closing', async 
     'GET /api/remote-access': () => json({ ...overview, setup: { ...setup, devices: [] } }),
     'POST /api/remote-access/devices': addDevice,
   });
-  render(<RemoteAccessPage />);
+  render(<RemoteAccessPage />, { wrapper: MemoryRouter });
 
   await user.click(await screen.findByRole('button', { name: 'Add device' }));
   await user.type(await screen.findByLabelText('Name'), 'Laptop');
@@ -108,7 +109,7 @@ test('revoking asks first and says when it is done', async () => {
     'GET /api/remote-access': () => json(overview),
     'DELETE /api/remote-access/devices/1': () => new Response(null, { status: 204 }),
   });
-  render(<RemoteAccessPage />);
+  render(<RemoteAccessPage />, { wrapper: MemoryRouter });
 
   await user.click(await screen.findByRole('button', { name: 'Actions for Phone' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Revoke' }));
@@ -129,7 +130,7 @@ test('a revoked device that the file still lists is explained', async () => {
       return refusal(422, 'tool_failed', explanation);
     },
   });
-  render(<RemoteAccessPage />);
+  render(<RemoteAccessPage />, { wrapper: MemoryRouter });
 
   await user.click(await screen.findByRole('button', { name: 'Actions for Phone' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Revoke' }));
@@ -148,7 +149,7 @@ test('an interface that is down can be started, and a refusal is shown', async (
     'GET /api/remote-access': () => json({ ...overview, setup: { ...setup, state: 'down' } }),
     'POST /api/remote-access/repair': () => refusal(422, 'change_failed', 'The port is in use.'),
   });
-  render(<RemoteAccessPage />);
+  render(<RemoteAccessPage />, { wrapper: MemoryRouter });
 
   expect(await screen.findByText('Remote access is not working')).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'Start again' }));

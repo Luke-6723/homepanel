@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 
 import { PageTitle } from '../../components/PageTitle';
+import { CardSkeleton } from '../../components/Skeleton';
 import { ResourceView } from '../../components/ResourceView';
 import { Notice } from '../../components/Notice';
 import { useLive } from '../../lib/useLive';
+import { isLoading } from '../../lib/useResource';
 import { formatCelsius, formatPercent } from '../overview/readings';
 import { stateSchema } from './api';
 import type { CoolingState } from './api';
@@ -100,15 +102,29 @@ function Situation({ state }: { state: CoolingState }): ReactNode {
 
 export function CoolingPage(): ReactNode {
   const live = useLive(stateSchema, '/cooling/live');
-  const hasFan = (live.data?.fans.length ?? 0) > 0;
+  // Most servers have one. This keeps its chart from moving the page later.
+  const hasFan = live.data === null || live.data.fans.length > 0;
 
   return (
     <>
-      <PageTitle area="Cooling">{titleFor(live.data)}</PageTitle>
+      <PageTitle area="Cooling" isLoading={isLoading(live)}>{titleFor(live.data)}</PageTitle>
       <section className="flex flex-col gap-4" aria-label="Right now">
-        <ResourceView resource={live}>{(state) => <Situation state={state} />}</ResourceView>
+        <ResourceView
+          resource={live}
+          name="values"
+          skeleton={
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-4 max-sm:gap-3">
+              <CardSkeleton hasRows={false} className="min-h-28" />
+              <CardSkeleton hasRows={false} className="min-h-28" />
+              <CardSkeleton hasRows={false} className="min-h-28" />
+            </div>
+          }
+        >
+          {(state) => <Situation state={state} />}
+        </ResourceView>
       </section>
       <HistorySection hasFan={hasFan} />
+      {isLoading(live) && <CardSkeleton hasRows={false} className="h-130" />}
       {live.data !== null && hasFan && <CurveForm state={live.data} />}
     </>
   );

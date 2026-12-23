@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { FormCard } from '../../components/FormCard';
 import { ResourceView } from '../../components/ResourceView';
+import { CardSkeleton } from '../../components/Skeleton';
 import { toApiError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
 import { countOf } from '../../lib/format';
@@ -92,7 +93,11 @@ export function RetentionForm(): ReactNode {
   const retention = useResource(fetchRetention);
 
   return (
-    <ResourceView resource={retention}>
+    <ResourceView
+      resource={retention}
+      name="retention"
+      skeleton={<CardSkeleton hasRows={false} className="min-h-62" />}
+    >
       {(loaded) => <RetentionFields firstDays={loaded.days} />}
     </ResourceView>
   );

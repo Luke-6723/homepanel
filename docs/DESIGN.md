@@ -30,12 +30,17 @@ Shared parts are in `web/src/components`. Use them before writing new markup.
 | A form that is always there | `FormCard` |
 | A question before something is lost | `ConfirmDialog` |
 | A state, for example Running | `Badge`, always with a word |
+| Data that is still loading | `ResourceView` with a `skeleton` |
 | An empty list | `EmptyState` |
 | A situation that needs attention | `Notice` |
 | An action that failed | `ErrorNotice`, beside the action |
 
 One primary button per section. A dialog gives the focus back to the button that
 opened it. When that button is gone, the section's heading takes the focus.
+
+Nothing may move when data arrives. `ResourceView` remembers how high each part was, until
+the tab closes, and gives its skeleton the same height. `PageTitle` has `isLoading` for the
+line below the title.
 
 ## Style
 

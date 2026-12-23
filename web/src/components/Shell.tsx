@@ -16,7 +16,13 @@ const bottomBarSize = 5;
 const barLinkClasses =
   'relative flex min-h-15 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=page]:text-link [&>svg]:size-5';
 
-function SidebarLink({ area }: { area: Area }): ReactNode {
+interface AreaLinkProps {
+  area: Area;
+  /** Counts need a session. */
+  hasBadge: boolean;
+}
+
+function SidebarLink({ area, hasBadge }: AreaLinkProps): ReactNode {
   const { path, name, Icon, Badge } = area;
 
   return (
@@ -28,13 +34,18 @@ function SidebarLink({ area }: { area: Area }): ReactNode {
       <Icon className="size-4 shrink-0" />
       <span className="flex flex-1 items-center justify-between">
         {name}
-        {Badge !== undefined && <Badge />}
+        {hasBadge && Badge !== undefined && <Badge />}
       </span>
     </NavLink>
   );
 }
 
-function BottomBar({ currentPath }: { currentPath: string }): ReactNode {
+interface BottomBarProps {
+  currentPath: string;
+  hasBadges: boolean;
+}
+
+function BottomBar({ currentPath, hasBadges }: BottomBarProps): ReactNode {
   const isUnderMore = moreAreas.some((area) => area.path === currentPath);
   const needsMore = areas.length > bottomBarSize;
   let shown = phoneAreas;
@@ -51,7 +62,7 @@ function BottomBar({ currentPath }: { currentPath: string }): ReactNode {
         <NavLink key={path} to={`/${path}`} data-slot="bar-link" className={barLinkClasses}>
           <Icon />
           <span>{name}</span>
-          {Badge !== undefined && (
+          {hasBadges && Badge !== undefined && (
             <span className="absolute top-1 left-1/2 ml-1.5">
               <Badge />
             </span>
@@ -73,7 +84,13 @@ function BottomBar({ currentPath }: { currentPath: string }): ReactNode {
   );
 }
 
-export function Shell({ session }: { session: Session }): ReactNode {
+interface ShellProps {
+  /** Null while the panel finds out who is signed in. */
+  session: Session | null;
+}
+
+/** The frame around every page. */
+export function Shell({ session }: ShellProps): ReactNode {
   const { pathname } = useLocation();
   const shownPath = useRef(pathname);
   const content = useRef<HTMLElement>(null);
@@ -104,7 +121,7 @@ export function Shell({ session }: { session: Session }): ReactNode {
           <img src="/icon.svg" alt="" className="size-8 rounded-lg" />
           <div className="leading-tight wrap-anywhere">
             <p className="text-[15px] font-semibold">homepanel</p>
-            <p className="text-xs text-muted-foreground">{session.server_name}</p>
+            <p className="text-xs text-muted-foreground">{session?.server_name ?? '\u00a0'}</p>
           </div>
         </div>
         <nav className="flex flex-col gap-5 max-[760px]:hidden" aria-label="Main">
@@ -112,15 +129,15 @@ export function Shell({ session }: { session: Session }): ReactNode {
             <div key={group.name} className="flex flex-col gap-0.5">
               <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{group.name}</p>
               {group.areas.map((area) => (
-                <SidebarLink key={area.path} area={area} />
+                <SidebarLink key={area.path} area={area} hasBadge={session !== null} />
               ))}
             </div>
           ))}
         </nav>
         <div className="mt-auto flex items-center justify-between gap-2 border-t px-2.5 pt-3 max-[760px]:m-0 max-[760px]:border-0 max-[760px]:p-0">
           <div className="text-sm leading-tight wrap-anywhere max-[760px]:hidden">
-            <p className="font-medium">{session.username}</p>
-            <p className="text-xs text-muted-foreground">homepanel {session.version}</p>
+            <p className="font-medium">{session?.username ?? '\u00a0'}</p>
+            <p className="text-xs text-muted-foreground">homepanel {session?.version}</p>
           </div>
           <Button variant="ghost" size="sm" onClick={leave}>
             <LogOut />
@@ -137,7 +154,7 @@ export function Shell({ session }: { session: Session }): ReactNode {
         {error !== null && <ErrorNotice error={error} />}
         <Outlet />
       </main>
-      <BottomBar currentPath={pathname.split('/')[1] ?? ''} />
+      <BottomBar currentPath={pathname.split('/')[1] ?? ''} hasBadges={session !== null} />
     </div>
   );
 }

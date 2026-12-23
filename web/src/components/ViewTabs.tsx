@@ -4,7 +4,7 @@ import { NavLink } from 'react-router';
 interface ViewTabsProps {
   /** Names the area whose views these are. */
   label: string;
-  views: { to: string; name: string; count?: number }[];
+  views: { to: string; name: string; count?: number | undefined }[];
 }
 
 /** The views of one area. Each has its own address. The first one is the area's own page. */

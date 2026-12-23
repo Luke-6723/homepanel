@@ -4,6 +4,7 @@ import type { ComponentType, ReactNode } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { ResourceView } from '../../components/ResourceView';
+import { CardSkeleton } from '../../components/Skeleton';
 import { Section } from '../../components/Section';
 import { Button } from '../../components/ui/button';
 import { CardPanel } from '../../components/ui/card';
@@ -114,7 +115,16 @@ export function StackFilesSection({ stack, path }: StackFilesSectionProps): Reac
   const detail = useResource(load);
 
   return (
-    <ResourceView resource={detail}>
+    <ResourceView
+      resource={detail}
+      name="files"
+      skeleton={
+        <>
+          <CardSkeleton hasRows={false} className="h-80" />
+          <CardSkeleton />
+        </>
+      }
+    >
       {(loaded) => (
         <>
           <Editable

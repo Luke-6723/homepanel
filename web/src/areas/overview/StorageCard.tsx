@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { ResourceView } from '../../components/ResourceView';
+import { RowsSkeleton } from '../../components/Skeleton';
 import { Button } from '../../components/ui/button';
 import { Card, CardHeader, CardPanel, CardTitle } from '../../components/ui/card';
 import { useResource } from '../../lib/useResource';
@@ -62,7 +63,11 @@ export function StorageCard({ isLossReported }: { isLossReported: boolean }): Re
         </Button>
       </CardHeader>
       <CardPanel className="pb-2.5">
-        <ResourceView resource={withoutRepeatedError(storage, isLossReported)}>
+        <ResourceView
+          resource={withoutRepeatedError(storage, isLossReported)}
+          name="storage"
+          skeleton={<RowsSkeleton className="-mx-5" />}
+        >
           {(overview) => <StorageState overview={overview} />}
         </ResourceView>
       </CardPanel>

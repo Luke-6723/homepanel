@@ -11,6 +11,10 @@ export interface Resource<T> {
   reload: () => void;
 }
 
+export function isLoading({ data, error }: Resource<unknown>): boolean {
+  return data === null && error === null;
+}
+
 /**
  * Loads data when the component appears, and again every `refreshMs` if given. `load`
  * must be a stable function. The last data stays available after an error, and a lost

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { PageTitle } from '../../components/PageTitle';
+import { CardSkeleton } from '../../components/Skeleton';
 import { ResourceView } from '../../components/ResourceView';
 import { Card } from '../../components/ui/card';
 import type { LoadOptions } from '../../lib/api';
@@ -39,7 +40,7 @@ function LogResult({ filter, isFollowing }: LogResultProps): ReactNode {
   return (
     <>
       {isSearching && <p>Searching a large log can take a minute. A unit or a time helps.</p>}
-      <ResourceView resource={firstPage}>
+      <ResourceView resource={firstPage} name="entries" skeleton={<CardSkeleton />}>
         {(page) => <LogList query={query} firstPage={page} isFollowing={isFollowing} />}
       </ResourceView>
     </>
