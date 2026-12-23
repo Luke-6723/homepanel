@@ -790,6 +790,50 @@ async fn a_sign_in_is_told_only_the_first_time_an_address_is_used() {
     );
 }
 
+/// Makes every check of a sign-in fail, but not the sign-in itself.
+const BREAK_SIGN_IN_CHECK: &str = "CREATE TRIGGER broken BEFORE INSERT ON alert_known_addresses
+     BEGIN SELECT RAISE(ABORT, 'broken for a test'); END";
+
+#[tokio::test]
+async fn a_sign_in_is_told_after_the_database_works_again() {
+    let folder = TempDir::new().unwrap();
+    let discord = FakeDiscord::start();
+    let panel = Panel::with_discord(folder.path(), &discord);
+    panel.set_webhook().await;
+    edit_database(folder.path(), BREAK_SIGN_IN_CHECK);
+
+    panel.sign_in("192.0.2.7").await;
+    panel.sign_in("192.0.2.8").await;
+    settle().await;
+    assert_eq!(panel.history().await, []);
+
+    edit_database(folder.path(), "DROP TRIGGER broken");
+    panel.problems.publish("storage", vec![]);
+    let alerts = panel.history_when(all_sent(2)).await;
+    assert!(alerts[1].title.ends_with("192.0.2.7"));
+    assert!(alerts[0].title.ends_with("192.0.2.8"));
+}
+
+#[tokio::test]
+async fn a_sign_in_just_before_a_restart_is_told_once_after_it() {
+    let folder = TempDir::new().unwrap();
+    let discord = FakeDiscord::start();
+    let before = Panel::with_discord(folder.path(), &discord);
+    before.set_webhook().await;
+    edit_database(folder.path(), BREAK_SIGN_IN_CHECK);
+    before.sign_in("192.0.2.7").await;
+
+    let restarted = copy_database(folder.path(), "DROP TRIGGER broken");
+    let after = Panel::with_discord(restarted.path(), &discord);
+    let alerts = after.history_when(all_sent(1)).await;
+    assert!(alerts[0].title.ends_with("192.0.2.7"));
+
+    let restarted = copy_database(restarted.path(), "");
+    let later = Panel::with_discord(restarted.path(), &discord);
+    settle().await;
+    assert_eq!(later.history().await.len(), 1);
+}
+
 #[tokio::test]
 async fn addresses_from_before_the_update_are_known() {
     let folder = TempDir::new().unwrap();
@@ -800,7 +844,8 @@ async fn addresses_from_before_the_update_are_known() {
         folder.path(),
         "INSERT INTO audit (at, username, client_address, action, target, result, detail)
          VALUES (1, 'alice', '192.0.2.7', 'sign_in', '', 'succeeded', ''),
-                (1, 'alice', '192.0.2.8', 'sign_in', '', 'failed', '')",
+                (1, 'alice', '192.0.2.8', 'sign_in', '', 'failed', ''),
+                (1, 'alice', '2001:db8::1', 'sign_in', '', 'succeeded', '')",
     );
     let panel = Panel::with_discord(folder.path(), &discord);
     panel.set_webhook().await;
