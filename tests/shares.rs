@@ -457,3 +457,19 @@ fn only_what_the_user_was_shown_can_be_changed() {
     assert_eq!(snapshots.find(&second).unwrap(), 2);
     assert!(snapshots.find("unknown").is_err());
 }
+
+#[test]
+fn a_pool_gets_one_lasting_identity_for_all_clients() {
+    let settings = ExportSettings {
+        path: "/srv/pool".to_owned(),
+        clients: vec![client("a", true, "sync"), client("b", false, "")],
+    };
+    assert_eq!(nfs::with_identity(&settings, false), settings);
+
+    let first = nfs::with_identity(&settings, true);
+
+    let identity = first.clients[1].options.clone();
+    assert_eq!(identity.len(), "fsid=".len() + 36);
+    assert_eq!(first.clients[0].options, format!("sync,{identity}"));
+    assert_eq!(nfs::with_identity(&first, true), first);
+}

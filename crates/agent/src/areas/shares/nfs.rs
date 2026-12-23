@@ -11,6 +11,8 @@ use homepanel_protocol::{
     AgentError,
     areas::shares::{Export, ExportClient, ExportSettings, Nfs},
 };
+use nix::sys::statfs::{FUSE_SUPER_MAGIC, statfs};
+use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
 
 use super::{exports, samba::check_folder, snapshots::Snapshots, tool_failed};
@@ -111,6 +113,7 @@ impl NfsServer {
     ) -> Result<(), AgentError> {
         let (_, snapshot) = self.files.find(revision)?;
         check_settings(None, settings)?;
+        let settings = &with_identity(settings, is_on_fuse(&settings.path));
         let line = exports::write_entry(settings, None);
         let contents = exports::append(&text_of(&snapshot)?, &line);
 
@@ -128,6 +131,7 @@ impl NfsServer {
         let text = text_of(&snapshot)?;
         let entry = find_entry(&text, line)?;
         check_settings(Some(&entry.settings), settings)?;
+        let settings = &with_identity(settings, is_on_fuse(&settings.path));
         let new_line = exports::write_entry(settings, Some(&entry));
         let contents = exports::replace(&text, &entry, Some(&new_line));
 
@@ -172,6 +176,49 @@ impl NfsServer {
         self.config_writer
             .write(context.actor, snapshot, contents.as_bytes(), &target)
     }
+}
+
+/// Whether a program provides the filesystem, as mergerfs does.
+fn is_on_fuse(path: &str) -> bool {
+    statfs(path).is_ok_and(|information| information.filesystem_type() == FUSE_SUPER_MAGIC)
+}
+
+/// The kernel cannot recognise such a filesystem after a restart, so NFS refuses it
+/// without a number of its own. The number comes from the path, so that it never changes.
+pub fn with_identity(settings: &ExportSettings, needs_identity: bool) -> ExportSettings {
+    let mut settings = settings.clone();
+    if !needs_identity {
+        return settings;
+    }
+
+    let hash: String = Sha256::digest(&settings.path)
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let identity = format!(
+        "fsid={}-{}-{}-{}-{}",
+        &hash[..8],
+        &hash[8..12],
+        &hash[12..16],
+        &hash[16..20],
+        &hash[20..]
+    );
+    for client in &mut settings.clients {
+        if client
+            .options
+            .split(',')
+            .any(|option| option.starts_with("fsid="))
+        {
+            continue;
+        }
+        if !client.options.is_empty() {
+            client.options.push(',');
+        }
+        client.options.push_str(&identity);
+    }
+
+    settings
 }
 
 fn find_entry(text: &str, line: usize) -> Result<exports::Entry, AgentError> {
