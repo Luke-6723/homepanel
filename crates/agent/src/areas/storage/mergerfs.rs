@@ -2,6 +2,7 @@
 //! changed through its control file, so that nothing using it is interrupted.
 
 use std::{
+    collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
     time::Duration,
@@ -71,6 +72,12 @@ pub fn parse_branches(source: &str) -> Vec<Branch> {
             }
         })
         .collect()
+}
+
+/// Whether a path can be written as a member of a pool. These characters separate members
+/// and options, or make a pattern.
+pub fn is_possible_member(path: &str) -> bool {
+    !path.contains([':', '=', ',', '*', '?', '[', '\\'])
 }
 
 fn without_end_slash(path: &str) -> String {
@@ -168,6 +175,35 @@ impl Settings {
             && self.minimum_free_bytes == other.minimum_free_bytes
             && self.paths() == other.paths()
     }
+}
+
+/// Says how the members of a running pool differ from its line in fstab. Any change makes
+/// the pool follow that line, so a member that only the running pool has would be lost.
+pub fn member_difference(entry: &fstab::Entry, running: &Settings) -> Option<String> {
+    if has_pattern(&entry.source) {
+        return None;
+    }
+    let listed = BTreeSet::from_iter(Settings::from_entry(entry, None).paths());
+    let used = BTreeSet::from_iter(running.paths());
+
+    let mut parts = Vec::new();
+    for (place, only_there) in [
+        ("the running pool", used.difference(&listed)),
+        ("fstab", listed.difference(&used)),
+    ] {
+        let paths: Vec<_> = only_there.map(|path| path.display().to_string()).collect();
+        if !paths.is_empty() {
+            parts.push(format!("Only in {place}: {}.", paths.join(", ")));
+        }
+    }
+    if parts.is_empty() {
+        return None;
+    }
+
+    Some(format!(
+        "The running pool has other members than its line in fstab, so a change here could detach one. {} Make them the same first.",
+        parts.join(" ")
+    ))
 }
 
 /// The text of fstab with new settings for one pool.

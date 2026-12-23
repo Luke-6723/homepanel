@@ -8,7 +8,10 @@ use std::{
     time::Duration,
 };
 
-use homepanel_protocol::{AgentError, areas::storage::PreparationStep};
+use homepanel_protocol::{
+    AgentError,
+    areas::storage::{PreparationStep, PrepareDisk},
+};
 
 use super::{
     Storage,
@@ -16,6 +19,7 @@ use super::{
     fstab,
     inventory::Inventory,
     mergerfs,
+    target::{DiskIdentity, Target},
 };
 use crate::{areas::require_confirmation, audit::Actor, command, config_writer::ConfigTarget};
 
@@ -26,12 +30,14 @@ const PARTITION_ATTEMPTS: usize = 50;
 const PARTITION_WAIT: Duration = Duration::from_millis(200);
 const MAX_NAME_LENGTH: usize = 16;
 const DEFAULT_FOLDER: &str = "/mnt";
+/// Stands for the filesystem that does not exist yet.
+const UNKNOWN_UUID: &str = "00000000-0000-0000-0000-000000000000";
 
 /// A request that passed every check once. They are repeated right before erasing.
 #[derive(Clone, Debug)]
 pub struct Plan {
     pub disk: String,
-    pub serial: String,
+    pub identity: DiskIdentity,
     pub name: String,
     pub mount_point: String,
     pub pool: Option<String>,
@@ -49,24 +55,43 @@ fn refused(message: impl Into<String>) -> AgentError {
 }
 
 /// Checks a request against the disks as they are now.
-pub fn plan(
-    inventory: &Inventory,
-    disk_name: &str,
-    typed_serial: &str,
-    name: &str,
-    pool: Option<&str>,
-) -> Result<Plan, AgentError> {
+pub fn plan(storage: &Storage, request: &PrepareDisk) -> Result<Plan, AgentError> {
+    let name = &request.name;
     check_name(name)?;
-    let disk = free_disk(inventory, disk_name)?;
-    let serial = disk.serial().unwrap_or_default();
-    require_confirmation(typed_serial.trim(), serial)?;
+    let inventory = &storage.inventory()?;
+    let disk = free_disk(inventory, &request.disk)?;
+    let identity = DiskIdentity::of(disk).ok_or_else(|| {
+        refused(format!(
+            "The kernel gives {} no lasting number, so homepanel cannot make sure that it stays the same disk.",
+            disk.name
+        ))
+    })?;
+    require_confirmation(request.typed_serial.trim(), &identity.serial)?;
 
     let mut folder = PathBuf::from(DEFAULT_FOLDER);
-    if let Some(pool) = pool {
+    if let Some(pool) = &request.pool {
         folder = member_folder(inventory, pool)?;
     }
     let mount_point = folder.join(name).display().to_string();
     check_mount_point(inventory, &mount_point)?;
+    if request.pool.is_some() && !mergerfs::is_possible_member(&mount_point) {
+        return Err(refused(format!(
+            "{mount_point} has a character with a special meaning for mergerfs, so the disk could not join the pool."
+        )));
+    }
+    check_label(inventory, disk, name)?;
+    check_line(storage, &mount_point)?;
+
+    Ok(Plan {
+        disk: disk.name.clone(),
+        identity,
+        name: name.clone(),
+        mount_point,
+        pool: request.pool.clone(),
+    })
+}
+
+fn check_label(inventory: &Inventory, disk: &Device, name: &str) -> Result<(), AgentError> {
     let is_label_taken = inventory
         .devices
         .iter()
@@ -76,13 +101,29 @@ pub fn plan(
     if is_label_taken {
         return Err(refused(format!("Another disk is already named {name}.")));
     }
+    let names = [format!("LABEL={name}"), format!("PARTLABEL={name}")];
+    let is_in_fstab = inventory
+        .entries
+        .iter()
+        .any(|entry| names.contains(&entry.source.replace('"', "")));
+    if is_in_fstab {
+        return Err(refused(format!(
+            "The list of mounts (fstab) already has a disk named {name}."
+        )));
+    }
 
-    Ok(Plan {
-        disk: disk.name.clone(),
-        serial: serial.to_owned(),
-        name: name.to_owned(),
-        mount_point,
-        pool: pool.map(str::to_owned),
+    Ok(())
+}
+
+/// Finds out before the disk is erased whether its line in fstab will be accepted.
+fn check_line(storage: &Storage, mount_point: &str) -> Result<(), AgentError> {
+    let (_, text) = storage.read_fstab()?;
+    let changed = fstab::append(&text, &fstab::disk_line(UNKNOWN_UUID, mount_point));
+
+    fstab::verify_format(&storage.fstab, &changed, mount_point).map_err(|message| {
+        refused(format!(
+            "The disk could not be mounted at {mount_point} later, so nothing was erased. {message}"
+        ))
     })
 }
 
@@ -143,30 +184,35 @@ fn check_mount_point(inventory: &Inventory, path: &str) -> Result<(), AgentError
     Ok(())
 }
 
-/// Runs every step and reports each one before it starts.
+/// Runs every step. `begin` is called before each one and can stop the work.
 pub fn run(
     storage: &Storage,
     actor: &Actor,
     plan: &Plan,
-    mut report: impl FnMut(PreparationStep),
+    mut begin: impl FnMut(PreparationStep) -> Result<(), AgentError>,
 ) -> Result<(), AgentError> {
-    report(PreparationStep::Check);
-    let disk = check_again(storage, plan)?;
+    begin(PreparationStep::Check)?;
+    let target = Target::hold(plan.identity.clone()).map_err(refused)?;
+    let inventory = storage.inventory()?;
+    let disk = target.check(&inventory).map_err(refused)?;
+    devices::check_signatures(disk, |device| target.path_of(device)).map_err(refused)?;
 
-    report(PreparationStep::Partition);
-    let partition =
-        partition(storage, plan, &disk).map_err(failed("The disk could not be partitioned."))?;
+    begin(PreparationStep::Partition)?;
+    let partition = partition(storage, plan, &target, disk)
+        .map_err(failed("The disk could not be partitioned."))?;
 
-    report(PreparationStep::Format);
-    let uuid = format(plan, &partition).map_err(failed("The filesystem could not be made."))?;
+    begin(PreparationStep::Format)?;
+    let uuid = format(storage, plan, &target, &partition)
+        .map_err(failed("The filesystem could not be made."))?;
+    drop(target);
 
-    report(PreparationStep::Mount);
+    begin(PreparationStep::Mount)?;
     mount(storage, actor, plan, &uuid)?;
 
     let Some(pool) = &plan.pool else {
         return Ok(());
     };
-    report(PreparationStep::AddToPool);
+    begin(PreparationStep::AddToPool)?;
     copy_ownership(pool, &plan.mount_point).map_err(refused)?;
 
     storage.change_members(actor, pool, |text, entry, running| {
@@ -174,42 +220,71 @@ pub fn run(
     })
 }
 
-fn check_again(storage: &Storage, plan: &Plan) -> Result<Device, AgentError> {
-    let inventory = storage.inventory()?;
-    let disk = free_disk(&inventory, &plan.disk)?;
-    if disk.serial() != Some(plan.serial.as_str()) {
-        return Err(refused(format!(
-            "{} is now another disk. Nothing was erased.",
-            plan.disk
-        )));
-    }
-    devices::ensure_unused(disk).map_err(refused)?;
+/// Runs a program that destroys what is at `path`, after checking the disk once more.
+fn destroy(
+    storage: &Storage,
+    target: &Target,
+    program: &str,
+    arguments: &[&str],
+    path: &str,
+    limit: Duration,
+) -> Result<(), String> {
+    target.check(&read_settled(storage)?)?;
 
-    Ok(disk.clone())
+    target.run(program, arguments, path, limit).map(drop)
 }
 
-fn partition(storage: &Storage, plan: &Plan, disk: &Device) -> Result<String, String> {
+/// What the kernel and udev know once they are done with the last change.
+fn read_settled(storage: &Storage) -> Result<Inventory, String> {
+    command::run("udevadm", &["settle"], TOOL_LIMIT)?;
+
+    Inventory::read(storage.scope, &storage.fstab)
+}
+
+/// Returns the path of the new partition.
+fn partition(
+    storage: &Storage,
+    plan: &Plan,
+    target: &Target,
+    disk: &Device,
+) -> Result<String, String> {
+    let path = target.path();
     // Old signatures would otherwise come back to life at the same place.
     for old in disk.partitions() {
-        command::run("wipefs", &["--all", &old.path], TOOL_LIMIT)?;
+        let old = target.path_of(old)?;
+        destroy(
+            storage,
+            target,
+            "wipefs",
+            &["--all", &old],
+            &old,
+            TOOL_LIMIT,
+        )?;
     }
-    command::run("wipefs", &["--all", &disk.path], TOOL_LIMIT)?;
+    destroy(
+        storage,
+        target,
+        "wipefs",
+        &["--all", &path],
+        &path,
+        TOOL_LIMIT,
+    )?;
     let arguments = [
-        "--script", "--align", "optimal", &disk.path, "mklabel", "gpt", "mkpart", &plan.name,
-        "ext4", "1MiB", "100%",
+        "--script", "--align", "optimal", &path, "mklabel", "gpt", "mkpart", &plan.name, "ext4",
+        "1MiB", "100%",
     ];
-    command::run("parted", &arguments, TOOL_LIMIT)?;
+    destroy(storage, target, "parted", &arguments, &path, TOOL_LIMIT)?;
 
     for _ in 0..PARTITION_ATTEMPTS {
-        command::run("udevadm", &["settle"], TOOL_LIMIT)?;
-        let inventory = Inventory::read(storage.scope, &storage.fstab)?;
-        let partitions: Vec<_> = inventory
-            .disk(&plan.disk)
+        let inventory = read_settled(storage)?;
+        let partitions: Vec<_> = plan
+            .identity
+            .find(&inventory)
             .into_iter()
             .flat_map(Device::partitions)
             .collect();
         if let [partition] = partitions.as_slice() {
-            return Ok(partition.path.clone());
+            return target.path_of(partition);
         }
         thread::sleep(PARTITION_WAIT);
     }
@@ -217,10 +292,22 @@ fn partition(storage: &Storage, plan: &Plan, disk: &Device) -> Result<String, St
     Err("The new partition did not appear.".to_owned())
 }
 
-fn format(plan: &Plan, partition: &str) -> Result<String, String> {
+fn format(
+    storage: &Storage,
+    plan: &Plan,
+    target: &Target,
+    partition: &str,
+) -> Result<String, String> {
     // A disk for files needs no space that only root may use.
     let arguments = ["-q", "-m", "0", "-L", &plan.name, partition];
-    command::run("mkfs.ext4", &arguments, FORMAT_LIMIT)?;
+    destroy(
+        storage,
+        target,
+        "mkfs.ext4",
+        &arguments,
+        partition,
+        FORMAT_LIMIT,
+    )?;
     let arguments = [
         "--probe",
         "--match-tag",
@@ -229,7 +316,7 @@ fn format(plan: &Plan, partition: &str) -> Result<String, String> {
         "value",
         partition,
     ];
-    let uuid = command::run("blkid", &arguments, TOOL_LIMIT)?;
+    let uuid = target.run("blkid", &arguments, partition, TOOL_LIMIT)?;
 
     Ok(uuid.trim().to_owned())
 }
@@ -242,10 +329,7 @@ fn mount(storage: &Storage, actor: &Actor, plan: &Plan, uuid: &str) -> Result<()
         .map_err(|error| refused(format!("{path}: {error}")))?;
 
     let (snapshot, text) = storage.read_fstab()?;
-    let changed = fstab::append(
-        &text,
-        &format!("UUID={uuid} {path} ext4 defaults,nofail 0 2"),
-    );
+    let changed = fstab::append(&text, &fstab::disk_line(uuid, path));
     let target = MountTarget {
         fstab: storage.fstab.clone(),
         mount_point: path.clone(),
@@ -283,10 +367,7 @@ impl MountTarget {
     }
 
     fn is_mounted(&self) -> Result<bool, String> {
-        let mounts =
-            fs::read_to_string("/proc/self/mountinfo").map_err(|error| error.to_string())?;
-
-        Ok(super::inventory::parse_mounts(&mounts)
+        Ok(super::inventory::read_mounts()?
             .iter()
             .any(|mount| mount.mount_point == self.mount_point))
     }

@@ -271,6 +271,21 @@ async fn a_problem_is_told_once_when_it_starts_and_once_when_it_ends() {
 }
 
 #[tokio::test]
+async fn storage_that_is_not_mounted_follows_the_disk_health_rule() {
+    let folder = TempDir::new().unwrap();
+    let discord = FakeDiscord::start();
+    let panel = Panel::with_discord(folder.path(), &discord);
+    panel.set_webhook().await;
+
+    let mut problem = failed_unit("/mnt/pool");
+    problem.kind = ProblemKind::StorageMissing;
+    panel.problems.publish("storage", vec![problem]);
+    panel.history_when(all_sent(1)).await;
+
+    assert_eq!(discord.headlines(), ["Problem: /mnt/pool failed"]);
+}
+
+#[tokio::test]
 async fn a_restart_neither_repeats_nor_ends_a_problem_before_its_area_reports() {
     let folder = TempDir::new().unwrap();
     let discord = FakeDiscord::start();

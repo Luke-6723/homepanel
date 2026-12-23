@@ -56,6 +56,7 @@ export const problemsSchema = z.array(
       'security_updates',
       'reboot_needed',
       'no_redundancy',
+      'storage_missing',
       'no_alert_channel',
       'alert_delivery',
       'remote_access',

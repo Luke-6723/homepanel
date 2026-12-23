@@ -1,21 +1,41 @@
 #![allow(clippy::unwrap_used)]
 
+use std::{
+    collections::BTreeSet,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
 use homepanel_agent::{
-    areas::storage::{
-        devices::{self, Scope, Usage},
-        findings::{self, OverLimit},
-        fstab,
-        health::{self, Answer},
-        inventory,
-        mergerfs::{self, Settings},
+    areas::{
+        Areas, Dependencies,
+        storage::{
+            devices::{self, Scope, Usage},
+            findings::{self, Memory},
+            fstab,
+            health::{self, Answer},
+            inventory,
+            mergerfs::{self, Settings},
+            progress,
+        },
     },
+    audit::{self, Actor},
+    database::Database,
+    sessions::Session,
     thresholds::Thresholds,
 };
 use homepanel_protocol::{
-    Problem, ProblemKind, Severity,
-    areas::storage::{Disk, Filesystem, Health, Member, Overview, Pool, Reading, Space, Verdict},
+    AuditResult, Problem, ProblemKind, Severity,
+    areas::{
+        AreaRequest, AreaResponse,
+        storage::{
+            DegradedRaid, Disk, Filesystem, Health, Member, Overview, Pool, Preparation,
+            PreparationStep, Reading, Request, Response, Space, Verdict,
+        },
+    },
 };
 use serde_json::{Value, json};
+use tempfile::TempDir;
 
 const FSTAB: &str = "# a comment with /mnt/pool in it\n\
 UUID=aaaa  /  ext4 defaults 0 1\n\
@@ -336,6 +356,7 @@ fn overview(celsius: i64, used: u64) -> Overview {
             contents: Vec::new(),
             refusal: None,
             health: Health {
+                failed_reads: 0,
                 is_asleep: false,
                 reading: Some(Reading {
                     at: 1,
@@ -357,19 +378,24 @@ fn overview(celsius: i64, used: u64) -> Overview {
             can_join_pool: true,
         }],
         pools: Vec::new(),
+        degraded_raids: Vec::new(),
         preparation: None,
         can_read_health: true,
     }
 }
 
-fn find(overview: &Overview, over_limit: &mut OverLimit) -> Vec<Problem> {
+fn find(overview: &Overview, memory: &mut Memory) -> Vec<Problem> {
+    find_at(overview, memory, Instant::now())
+}
+
+fn find_at(overview: &Overview, memory: &mut Memory, now: Instant) -> Vec<Problem> {
     let limits = Thresholds {
         disk_used_percent: 90,
         disk_celsius: 50,
         ..Thresholds::default()
     };
 
-    findings::find(overview, limits, over_limit)
+    findings::find(overview, limits, memory, now)
 }
 
 fn kinds(problems: &[Problem]) -> Vec<ProblemKind> {
@@ -378,7 +404,7 @@ fn kinds(problems: &[Problem]) -> Vec<ProblemKind> {
 
 #[test]
 fn a_reading_around_its_limit_does_not_flap() {
-    let mut over = OverLimit::new();
+    let mut over = Memory::default();
     let mut kinds_at = |celsius, used| kinds(&find(&overview(celsius, used), &mut over));
     let both = [ProblemKind::Temperature, ProblemKind::DiskSpace];
 
@@ -391,7 +417,7 @@ fn a_reading_around_its_limit_does_not_flap() {
 
 #[test]
 fn a_full_filesystem_that_stops_answering_is_still_a_problem() {
-    let mut over = OverLimit::new();
+    let mut over = Memory::default();
     let mut silent = overview(30, 95);
     silent.filesystems[0].space = None;
     assert_eq!(find(&silent, &mut over), []);
@@ -407,7 +433,7 @@ fn a_full_filesystem_that_stops_answering_is_still_a_problem() {
 #[test]
 fn bad_sectors_are_a_problem_until_acknowledged_and_failing_always_is() {
     let mut state = overview(30, 10);
-    let mut over = OverLimit::new();
+    let mut over = Memory::default();
     if let Some(reading) = &mut state.disks[0].health.reading {
         reading.reallocated_sectors = Some(8);
     }
@@ -424,13 +450,11 @@ fn bad_sectors_are_a_problem_until_acknowledged_and_failing_always_is() {
     assert_eq!(problems[0].subject, "SERIAL1");
 }
 
-#[test]
-fn a_pool_reports_missing_redundancy_and_its_own_space_instead_of_its_members() {
-    let mut state = overview(30, 95);
-    let mut over = OverLimit::new();
-    state.pools.push(Pool {
+fn pool() -> Pool {
+    Pool {
         mount_point: "/mnt/pool".to_owned(),
         is_mounted: true,
+        is_missing: false,
         space: space(50),
         members: vec![Member {
             path: "/mnt/one".to_owned(),
@@ -441,9 +465,17 @@ fn a_pool_reports_missing_redundancy_and_its_own_space_instead_of_its_members() 
         create_policy: "mfs".to_owned(),
         minimum_free_bytes: 1,
         has_redundancy: false,
+        is_degraded: false,
         is_missing_redundancy_acknowledged: false,
         read_only_reason: None,
-    });
+    }
+}
+
+#[test]
+fn a_pool_reports_missing_redundancy_and_its_own_space_instead_of_its_members() {
+    let mut state = overview(30, 95);
+    let mut over = Memory::default();
+    state.pools.push(pool());
     assert_eq!(kinds(&find(&state, &mut over)), [ProblemKind::NoRedundancy]);
 
     state.pools[0].is_missing_redundancy_acknowledged = true;
@@ -459,4 +491,298 @@ fn mounts_are_read_with_optional_fields_and_escapes() {
 
     assert_eq!(mounts[1].mount_point, "/mnt/a b");
     assert_eq!(mounts[1].kind, "fuse.mergerfs");
+}
+
+fn parse_disks(disks: &[Value]) -> Vec<devices::Device> {
+    devices::parse(&json!({ "blockdevices": disks }).to_string()).unwrap()
+}
+
+#[test]
+fn a_disk_whose_serial_number_is_not_unique_is_refused() {
+    let twin = disk(&json!({"name": "sdy", "path": "/dev/sdy", "serial": " SERIAL1 "}));
+
+    let refusal = refusal_beside(disk(&json!({})), vec![twin], "", "").unwrap();
+
+    assert!(refusal.contains("sdy reports the same serial"), "{refusal}");
+}
+
+#[test]
+fn health_is_never_kept_under_an_identity_that_two_disks_share() {
+    let twins = |first: Value, second: Value| {
+        let mut second = disk(&second);
+        second["name"] = json!("sdy");
+        let disks = parse_disks(&[disk(&first), second]);
+        let of = |position: usize| disks[position].identity(&disks);
+        (of(0), of(1))
+    };
+
+    let (first, second) = twins(json!({"sequence": 7}), json!({"sequence": 8}));
+    let (first, second) = (first.unwrap(), second.unwrap());
+    assert!(!first.is_lasting && !second.is_lasting);
+    assert_ne!(first.key, second.key);
+
+    let (first, second) = twins(json!({"wwn": "0x1"}), json!({"wwn": "0x2"}));
+    let (first, second) = (first.unwrap(), second.unwrap());
+    assert!(first.is_lasting && second.is_lasting);
+    assert_ne!(first.key, second.key);
+
+    // The name alone says nothing.
+    let nameless = parse_disks(&[disk(&json!({"serial": null}))]);
+    assert_eq!(nameless[0].identity(&nameless), None);
+    let alone = parse_disks(&[disk(&json!({}))]);
+    assert_eq!(alone[0].identity(&alone).unwrap().key, "SERIAL1");
+}
+
+#[test]
+fn two_failing_disks_with_the_same_serial_number_are_two_problems() {
+    let mut state = overview(30, 10);
+    if let Some(reading) = &mut state.disks[0].health.reading {
+        reading.verdict = Verdict::Failing;
+    }
+    let mut twin = state.disks[0].clone();
+    twin.name = "sdy".to_owned();
+    state.disks.push(twin);
+
+    let problems = find(&state, &mut Memory::default());
+
+    assert_eq!(problems.len(), 2);
+    assert_ne!(problems[0].subject, problems[1].subject);
+}
+
+fn signatures(kinds: &[&str]) -> BTreeSet<String> {
+    let found: Vec<_> = kinds.iter().map(|kind| json!({"type": kind})).collect();
+
+    devices::parse_signatures(&json!({ "signatures": found }).to_string()).unwrap()
+}
+
+#[test]
+fn contradicting_or_unreadable_signatures_stop_the_erasing() {
+    for harmless in [
+        &[][..],
+        &["ext4"],
+        &["vfat", "vfat"],
+        &["gpt", "gpt", "PMBR"],
+    ] {
+        assert_eq!(
+            devices::signature_refusal("sdx", &signatures(harmless)),
+            None
+        );
+    }
+
+    for (kinds, expected) in [
+        (
+            &["ext4", "zfs_member"][..],
+            "a ZFS pool. Found on it: ext4, zfs_member.",
+        ),
+        (&["xfs", "ext4"], "Found on it: ext4, xfs."),
+        (&["gpt", "ext4"], "Found on it: ext4, gpt."),
+        (&["linux_raid_member"], "a RAID"),
+    ] {
+        let refusal = devices::signature_refusal("sdx", &signatures(kinds)).unwrap();
+        assert!(refusal.contains(expected), "{refusal}");
+    }
+
+    for report in ["", "{}", "wipefs: error"] {
+        assert!(devices::parse_signatures(report).is_err());
+    }
+}
+
+#[test]
+fn a_missing_pool_or_member_is_a_problem_once_it_had_time_to_mount() {
+    let start = Instant::now();
+    let after = |seconds| start + Duration::from_secs(seconds);
+    let mut state = overview(30, 10);
+    let mut lost = pool();
+    lost.is_missing_redundancy_acknowledged = true;
+    lost.members[0].is_mounted = false;
+    state.pools.push(lost);
+    let mut memory = Memory::default();
+
+    assert_eq!(find_at(&state, &mut memory, start), []);
+    assert_eq!(find_at(&state, &mut memory, after(120)), []);
+    let problems = find_at(&state, &mut memory, after(180));
+    assert_eq!(kinds(&problems), [ProblemKind::StorageMissing]);
+    assert_eq!(problems[0].severity, Severity::Failed);
+    assert_eq!(problems[0].subject, "/mnt/one");
+
+    // A restart of the agent does not end it.
+    let mut restarted = Memory::default();
+    restarted.over_limit = memory.over_limit.clone();
+    assert_eq!(find(&state, &mut restarted).len(), 1);
+
+    state.pools[0].is_mounted = false;
+    state.pools[0].is_missing = true;
+    let subjects = |problems: Vec<Problem>| -> Vec<String> {
+        problems
+            .into_iter()
+            .map(|problem| problem.subject)
+            .collect()
+    };
+    assert_eq!(
+        subjects(find_at(&state, &mut memory, after(200))),
+        ["/mnt/one"]
+    );
+    assert_eq!(
+        subjects(find_at(&state, &mut memory, after(400))),
+        ["/mnt/one", "/mnt/pool"]
+    );
+
+    // A pool that fstab leaves off on purpose.
+    state.pools[0].is_missing = false;
+    assert_eq!(find_at(&state, &mut memory, after(500)), []);
+}
+
+#[test]
+fn a_mount_that_was_only_late_starts_from_zero_the_next_time() {
+    let start = Instant::now();
+    let after = |seconds| start + Duration::from_secs(seconds);
+    let mut state = overview(30, 10);
+    let mut late = pool();
+    late.is_missing_redundancy_acknowledged = true;
+    late.is_mounted = false;
+    late.is_missing = true;
+    let mut mounted = late.clone();
+    mounted.is_mounted = true;
+    mounted.is_missing = false;
+    let mut memory = Memory::default();
+
+    for (seconds, pool) in [(0, &late), (120, &mounted), (240, &late), (360, &late)] {
+        state.pools = vec![pool.clone()];
+        assert_eq!(find_at(&state, &mut memory, after(seconds)), []);
+    }
+}
+
+#[test]
+fn a_raid_that_lacks_a_disk_is_a_problem_of_its_own() {
+    let mut state = overview(30, 10);
+    let mut degraded = pool();
+    degraded.is_degraded = true;
+    state.pools.push(degraded);
+    state.degraded_raids.push(DegradedRaid {
+        name: "md0".to_owned(),
+        level: "raid1".to_owned(),
+        missing_disks: 1,
+    });
+
+    let problems = find(&state, &mut Memory::default());
+
+    assert_eq!(kinds(&problems), [ProblemKind::DiskHealth]);
+    assert_eq!(problems[0].severity, Severity::Failed);
+    assert_eq!(problems[0].subject, "md0");
+}
+
+#[test]
+fn a_disk_that_keeps_silent_is_a_problem_until_it_answers() {
+    let mut state = overview(30, 10);
+    let mut memory = Memory::default();
+    let mut found_after = |failed_reads: u32| {
+        state.disks[0].health.failed_reads = failed_reads;
+        kinds(&find(&state, &mut memory))
+    };
+
+    assert_eq!(found_after(1), []);
+    assert_eq!(found_after(2), []);
+    assert_eq!(found_after(3), [ProblemKind::DiskHealth]);
+    // The count starts again with the agent.
+    assert_eq!(found_after(1), [ProblemKind::DiskHealth]);
+    assert_eq!(found_after(0), []);
+}
+
+#[test]
+fn a_member_that_only_the_running_pool_has_is_noticed() {
+    let entry = pool_entry(FSTAB);
+    assert_eq!(mergerfs::member_difference(&entry, &running(FSTAB)), None);
+
+    let more = FSTAB.replace("/mnt/one:", "/mnt/one:/mnt/three:");
+    let difference = mergerfs::member_difference(&entry, &running(&more)).unwrap();
+    assert!(difference.contains("Only in the running pool: /mnt/three."));
+
+    let fewer = FSTAB.replace("/mnt/one:", "");
+    let difference = mergerfs::member_difference(&entry, &running(&fewer)).unwrap();
+    assert!(difference.contains("Only in fstab: /mnt/one."));
+
+    let pattern = "/mnt/* /mnt/pool fuse.mergerfs allow_other 0 0\n";
+    assert_eq!(
+        mergerfs::member_difference(&pool_entry(pattern), &running(&more)),
+        None
+    );
+}
+
+#[test]
+fn the_line_of_a_new_disk_is_escaped_and_checked_before_erasing() {
+    let folder = TempDir::new().unwrap();
+    let current = folder.path().join("fstab");
+    std::fs::write(&current, "").unwrap();
+    let path = "/mnt/with space/disk3";
+
+    let line = fstab::disk_line("aaaa", path);
+    assert_eq!(fstab::parse(&line)[0].mount_point, path);
+    fstab::verify_format(&current, &fstab::append("", &line), path).unwrap();
+
+    let broken = fstab::append("", "UUID=aaaa /mnt/with space/disk3 ext4 defaults 0 2");
+    assert!(fstab::verify_format(&current, &broken, path).is_err());
+}
+
+#[test]
+fn a_disk_that_is_gone_does_not_stop_changes_to_other_lines() {
+    let folder = TempDir::new().unwrap();
+    let current = folder.path().join("fstab");
+    let candidate = folder.path().join("candidate");
+    let gone = "UUID=11111111-2222-3333-4444-555555555555 /mnt ext4 defaults,nofail 0 2\n";
+    std::fs::write(&current, gone).unwrap();
+
+    std::fs::write(&candidate, format!("{gone}# more\n")).unwrap();
+    fstab::verify(&current, &candidate).unwrap();
+
+    std::fs::write(&candidate, format!("{gone}UUID=aaaa /mnt\n")).unwrap();
+    assert!(fstab::verify(&current, &candidate).is_err());
+}
+
+#[test]
+fn a_preparation_that_the_agent_did_not_finish_is_reported_once() {
+    let folder = TempDir::new().unwrap();
+    let database = Arc::new(Database::open(&folder.path().join("test.db")).unwrap());
+    let actor = Actor {
+        username: Some("alice".to_owned()),
+        client_address: "192.0.2.1".to_owned(),
+    };
+    let session = Session {
+        id: 1,
+        username: "alice".to_owned(),
+    };
+    let preparation = Preparation {
+        disk: "sdx".to_owned(),
+        serial: "SERIAL1".to_owned(),
+        mount_point: "/mnt/disk3".to_owned(),
+        pool: None,
+        step: PreparationStep::Format,
+        is_finished: false,
+        error: None,
+        is_interrupted: false,
+    };
+    progress::save(&database.lock(), &actor, &preparation).unwrap();
+    let start = || {
+        let areas = Areas::new(Dependencies::new(Arc::clone(&database), folder.path()));
+        let request = AreaRequest::Storage(Request::Overview);
+        let Ok(AreaResponse::Storage(Response::Overview(overview))) =
+            areas.handle(&actor, &session, request)
+        else {
+            panic!("expected an overview");
+        };
+        overview.preparation
+    };
+
+    let shown = start().unwrap();
+    assert!(shown.is_finished && shown.is_interrupted);
+    assert_eq!(shown.step, PreparationStep::Format);
+    assert_eq!(start(), None);
+
+    let entries = audit::list(&database.lock(), None, 0).unwrap().entries;
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        entries[0].target,
+        "erase and prepare the disk sdx (SERIAL1)"
+    );
+    assert_eq!(entries[0].result, AuditResult::Failed);
+    assert_eq!(entries[0].username.as_deref(), Some("alice"));
 }

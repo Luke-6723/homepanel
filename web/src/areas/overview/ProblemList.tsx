@@ -9,6 +9,7 @@ const areaOfKind: Record<Problem['kind'], string> = {
   disk_space: 'storage',
   temperature: 'storage',
   no_redundancy: 'storage',
+  storage_missing: 'storage',
   failed_unit: 'services',
   stopped_container: 'docker',
   security_updates: 'updates',

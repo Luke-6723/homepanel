@@ -20,7 +20,7 @@ interface Rule {
 }
 
 const rules: Rule[] = [
-  { key: 'disk_health', name: 'A disk reports a health problem', limits: [] },
+  { key: 'disk_health', name: 'A disk has a health problem, or a disk or pool is not mounted', limits: [] },
   {
     key: 'disk_space',
     name: 'A disk is almost full',

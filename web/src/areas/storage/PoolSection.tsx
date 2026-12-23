@@ -23,6 +23,14 @@ function Redundancy({ pool, onChanged }: { pool: Pool; onChanged: () => void }):
   if (pool.has_redundancy) {
     return <p>Every member is on a RAID that survives the loss of a disk.</p>;
   }
+  if (pool.is_degraded) {
+    return (
+      <p>
+        <span className="tag failed">RAID not complete</span> A RAID below this pool lacks a disk or
+        is still copying to a new one. If another disk fails, files may be lost.
+      </p>
+    );
+  }
   const isAcknowledged = pool.is_missing_redundancy_acknowledged;
 
   const toggle = (): void => {

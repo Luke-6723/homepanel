@@ -15,6 +15,15 @@ fn output_and_the_tools_own_error_are_returned() {
 }
 
 #[test]
+fn a_check_that_fails_keeps_everything_it_printed() {
+    let script = "echo found; echo summary >&2; exit 1";
+
+    let report = command::run_check("sh", &["-c", script], LIMIT).unwrap();
+
+    assert_eq!(report, "found\n\nsummary\n");
+}
+
+#[test]
 fn a_program_that_hangs_is_stopped() {
     let error = command::run("sleep", &["60"], Duration::from_millis(100)).unwrap_err();
 

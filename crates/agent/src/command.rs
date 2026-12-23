@@ -36,12 +36,45 @@ pub fn run_with_input(
     run_from(Stdio::from(reader), program, arguments, timeout)
 }
 
+/// `run` for a program that checks something and fails when it finds a problem. Returns
+/// everything it printed, errors last, whether it failed or not.
+pub fn run_check(program: &str, arguments: &[&str], timeout: Duration) -> Result<String, String> {
+    let finished = finish(Stdio::null(), program, arguments, timeout)?;
+
+    Ok(format!("{}\n{}", finished.printed, finished.errors))
+}
+
+struct Finished {
+    status: ExitStatus,
+    printed: String,
+    errors: String,
+}
+
 fn run_from(
     input: Stdio,
     program: &str,
     arguments: &[&str],
     timeout: Duration,
 ) -> Result<String, String> {
+    let finished = finish(input, program, arguments, timeout)?;
+    if finished.status.success() {
+        return Ok(finished.printed);
+    }
+
+    Err(failure_message(
+        program,
+        finished.status,
+        &finished.errors,
+        &finished.printed,
+    ))
+}
+
+fn finish(
+    input: Stdio,
+    program: &str,
+    arguments: &[&str],
+    timeout: Duration,
+) -> Result<Finished, String> {
     let describe = |error: std::io::Error| format!("{program}: {error}");
     let mut output = tempfile::tempfile().map_err(describe)?;
     let mut errors = tempfile::tempfile().map_err(describe)?;
@@ -70,13 +103,11 @@ fn run_from(
         thread::sleep(POLL_INTERVAL);
     };
 
-    let printed = read_all(&mut output).map_err(describe)?;
-    if status.success() {
-        return Ok(printed);
-    }
-    let message = read_all(&mut errors).map_err(describe)?;
-
-    Err(failure_message(program, status, &message, &printed))
+    Ok(Finished {
+        status,
+        printed: read_all(&mut output).map_err(describe)?,
+        errors: read_all(&mut errors).map_err(describe)?,
+    })
 }
 
 fn read_all(file: &mut File) -> std::io::Result<String> {

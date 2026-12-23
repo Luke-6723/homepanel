@@ -23,6 +23,7 @@ pub enum ProblemKind {
     SecurityUpdates,
     RebootNeeded,
     NoRedundancy,
+    StorageMissing,
     NoAlertChannel,
     AlertDelivery,
     RemoteAccess,

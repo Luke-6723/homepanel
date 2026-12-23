@@ -33,7 +33,10 @@ export function PreparationNotice({ preparation }: { preparation: Preparation })
     return (
       <div className="notice" role="alert">
         <div className="notice-text">
-          <strong>Preparing {preparation.disk} failed</strong>
+          <strong>
+            {preparation.is_interrupted && `Preparing ${preparation.disk} was interrupted`}
+            {!preparation.is_interrupted && `Preparing ${preparation.disk} failed`}
+          </strong>
           <p>{failures[preparation.step]}</p>
           <pre>{preparation.error}</pre>
         </div>
