@@ -112,33 +112,43 @@ impl Page {
     async fn leave(self) -> Result<(), StreamError> {
         drop((self.from_agent, self.to_agent));
 
-        time::timeout(LIMIT, self.stream)
+        in_time("the stream ends when the page leaves", self.stream)
             .await
-            .expect("the stream must end when the page leaves")
             .unwrap()
+    }
+}
+
+/// Fails the test instead of letting it hang.
+async fn in_time<T>(what: &str, work: impl Future<Output = T>) -> T {
+    match time::timeout(LIMIT, work).await {
+        Ok(value) => value,
+        Err(_) => panic!("took too long: {what}"),
     }
 }
 
 async fn send_input(to_agent: &mut OwnedWriteHalf, bytes: &[u8]) {
     let message = StreamMessage::Binary(bytes.to_vec());
-    time::timeout(LIMIT, write_frame(to_agent, &message))
-        .await
-        .expect("the agent must keep reading")
-        .unwrap();
+    in_time(
+        "the agent reads the message",
+        write_frame(to_agent, &message),
+    )
+    .await
+    .unwrap();
 }
 
 async fn send_control(to_agent: &mut OwnedWriteHalf, control: TerminalControl) {
     let message = StreamMessage::Text(serde_json::to_string(&control).unwrap());
-    time::timeout(LIMIT, write_frame(to_agent, &message))
-        .await
-        .expect("the agent must keep reading")
-        .unwrap();
+    in_time(
+        "the agent reads the message",
+        write_frame(to_agent, &message),
+    )
+    .await
+    .unwrap();
 }
 
 async fn next_message(from_agent: &mut OwnedReadHalf) -> StreamMessage {
-    time::timeout(LIMIT, read_frame(from_agent))
+    in_time("the agent sends a message", read_frame(from_agent))
         .await
-        .expect("the agent must send something")
         .unwrap()
 }
 
@@ -152,13 +162,12 @@ async fn next_event(from_agent: &mut OwnedReadHalf) -> TerminalEvent {
 }
 
 async fn wait_until(is_true: impl Fn() -> bool) {
-    time::timeout(LIMIT, async {
+    in_time("the condition becomes true", async {
         while !is_true() {
             time::sleep(Duration::from_millis(10)).await;
         }
     })
-    .await
-    .expect("it must happen in time");
+    .await;
 }
 
 fn read_all(output: &mut Output, viewer: u64) -> Vec<u8> {
