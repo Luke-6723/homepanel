@@ -1,0 +1,27 @@
+import type { ReactNode } from 'react';
+
+import { ResourceView } from '../../components/ResourceView';
+import { useLive } from '../../lib/useLive';
+import { jobPath, jobSchema } from './api';
+import type { JobSummary } from './api';
+import { OutputBox } from './OutputBox';
+
+const statusTexts: Record<JobSummary['status'], string> = {
+  running: 'In progress. It goes on if you leave this page.',
+  succeeded: 'Done',
+  failed: 'Failed. The end of the output says why.',
+};
+
+export function JobPanel({ job }: { job: JobSummary }): ReactNode {
+  const live = useLive(jobSchema, jobPath(job.id));
+
+  return (
+    <section className="docker-section">
+      <h2>Last action: {job.title}</h2>
+      <p role="status">{statusTexts[job.status]}</p>
+      <ResourceView resource={live}>
+        {(loaded) => <OutputBox label={`Output of ${job.title}`} text={loaded.output} />}
+      </ResourceView>
+    </section>
+  );
+}

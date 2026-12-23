@@ -1,0 +1,174 @@
+.docker-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.docker-views a,
+.docker-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--nav-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.docker-views a:hover {
+  background: var(--row-line);
+}
+
+.docker-views a[aria-current] {
+  border-color: var(--control-border);
+  background: var(--control);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.docker-button {
+  border-color: var(--control-border);
+  background: var(--control);
+  color: var(--text);
+}
+
+.docker-button.primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.docker-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.docker-section > p:empty {
+  display: none;
+}
+
+.docker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.docker-table .notice {
+  margin-top: 8px;
+}
+
+.docker-path {
+  overflow-wrap: anywhere;
+}
+
+.docker-code,
+.docker-output,
+.docker-value textarea {
+  padding: 10px 14px;
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.docker-code,
+.docker-output {
+  width: 100%;
+  resize: vertical;
+}
+
+.docker-code {
+  height: 420px;
+}
+
+.docker-output {
+  height: 320px;
+}
+
+.docker-variables,
+.docker-names {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docker-variables,
+.docker-variables li {
+  display: flex;
+  gap: 8px;
+}
+
+.docker-variables {
+  flex-direction: column;
+}
+
+.docker-variables li > input {
+  flex: 1 1 160px;
+}
+
+.docker-value {
+  display: flex;
+  flex: 2 1 240px;
+  gap: 8px;
+}
+
+.docker-value > :first-child {
+  flex: 1;
+}
+
+.docker-value button[aria-pressed='true'] {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.docker-names li {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .docker-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .docker-table,
+  .docker-table tbody,
+  .docker-table tr,
+  .docker-table tbody th,
+  .docker-table td {
+    display: block;
+  }
+
+  .docker-table tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--row-line);
+  }
+
+  .docker-table tbody th,
+  .docker-table td {
+    padding: 3px 0;
+    border: 0;
+  }
+
+  .docker-table td:empty {
+    display: none;
+  }
+
+  .docker-code,
+  .docker-output,
+  .docker-value textarea {
+    font-size: 16px;
+  }
+
+  .docker-variables li {
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--row-line);
+  }
+}

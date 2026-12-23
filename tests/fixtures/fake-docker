@@ -1,0 +1,22 @@
+#!/bin/sh
+# Stands in for the docker program. Writes its arguments beside the stack's folder, and
+# refuses a compose file that contains "broken" by quoting the line, as compose does.
+all="$*"
+file=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--file" ]; then
+    file="$2"
+  fi
+  shift
+done
+[ -n "$file" ] || exit 0
+
+echo "$all" >>"$(dirname "$file").calls"
+if grep broken "$file" >&2; then
+  exit 1
+fi
+case "$all" in
+  *"config --format json") echo '{"name": "media", "services": {}}' ;;
+  *"up --detach"*) echo "Container started with $(cat "$(dirname "$file")/.env")" ;;
+  *) ;;
+esac

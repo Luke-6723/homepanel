@@ -82,3 +82,10 @@ path = "../../tests/storage.rs"
 [[test]]
 name = "storage_devices"
 path = "../../tests/storage_devices.rs"
+
+name = "docker"
+path = "../../tests/docker.rs"
+
+[[test]]
+name = "docker_files"
+path = "../../tests/docker_files.rs"
