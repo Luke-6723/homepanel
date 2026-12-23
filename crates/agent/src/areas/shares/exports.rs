@@ -21,6 +21,13 @@ impl Entry {
     pub fn line(&self) -> usize {
         self.lines.start + 1
     }
+
+    /// The host and the options of each client.
+    pub fn clients_as_written(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.clients_as_written
+            .iter()
+            .map(|word| word.split_once('(').unwrap_or((word, "")))
+    }
 }
 
 pub fn parse(text: &str) -> Vec<Entry> {

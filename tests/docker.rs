@@ -169,6 +169,7 @@ fn container(name: &str, policy: &str, state: Value) -> (Value, Value) {
 
 struct Fixture {
     folder: TempDir,
+    dependencies: Dependencies,
     daemon: Arc<Daemon>,
     docker: Arc<Docker>,
     database: Arc<Database>,
@@ -201,6 +202,7 @@ impl Fixture {
             daemon,
             docker: Arc::new(Docker::new(&dependencies)),
             problems: Arc::clone(&dependencies.problems),
+            dependencies,
             database,
             folder,
         };
@@ -208,6 +210,36 @@ impl Fixture {
         fixture.call(Request::SetStacksFolder { path }).unwrap();
 
         fixture
+    }
+
+    fn restart_agent(&mut self) {
+        self.docker = Arc::new(Docker::new(&self.dependencies));
+    }
+
+    /// A stack whose next step takes until `release`.
+    fn create_held(&self, name: &str) {
+        self.create(name, "services: {} # hold\n").unwrap();
+    }
+
+    fn release(&self, name: &str) {
+        let file = self.path("stacks").join(name).join("compose.yaml");
+        fs::write(file, "services: {}\n").unwrap();
+    }
+
+    fn remove_stack(&self, volumes: &[&str], typed: &str) -> Result<Response, AgentError> {
+        self.call(Request::RemoveStack {
+            name: "media".to_owned(),
+            volumes: volumes.iter().map(|&volume| volume.to_owned()).collect(),
+            typed: typed.to_owned(),
+        })
+    }
+
+    /// The newest first.
+    fn audit(&self) -> Vec<(String, AuditResult)> {
+        let page = audit::list(&self.database.lock(), None, 0).unwrap();
+        let entries = page.entries.into_iter();
+
+        entries.map(|entry| (entry.target, entry.result)).collect()
     }
 
     fn path(&self, rest: &str) -> PathBuf {
@@ -269,9 +301,7 @@ impl Fixture {
     }
 
     fn last_audit(&self) -> (String, AuditResult) {
-        let page = audit::list(&self.database.lock(), None, 0).unwrap();
-
-        (page.entries[0].target.clone(), page.entries[0].result)
+        self.audit().remove(0)
     }
 
     fn assert_no_secret_recorded(&self) {
@@ -430,6 +460,10 @@ fn removing_data_needs_its_name() {
     assert!(!fixture.daemon.has_request("DELETE /volumes/data"));
     remove_volume("data").unwrap();
     assert!(fixture.daemon.has_request("DELETE /volumes/data"));
+    let audit = fixture.audit();
+    assert_eq!(audit[0].0, "remove volume data");
+    assert_eq!(audit[1].0, "begin removing volume data");
+    assert_eq!(audit[2].1, AuditResult::Failed);
 
     let refused = fixture.call(Request::RemoveContainer {
         name: "web".to_owned(),
@@ -761,13 +795,7 @@ async fn removing_a_stack_keeps_its_volumes_unless_each_is_named() {
     fixture
         .daemon
         .set("DELETE /volumes/anonymous", 204, &Value::Null);
-    let remove = |volumes: &[&str], typed: &str| {
-        fixture.call(Request::RemoveStack {
-            name: "media".to_owned(),
-            volumes: volumes.iter().map(|&volume| volume.to_owned()).collect(),
-            typed: typed.to_owned(),
-        })
-    };
+    let remove = |volumes: &[&str], typed: &str| fixture.remove_stack(volumes, typed);
 
     let Response::Stack(detail) = fixture
         .call(Request::Stack {
@@ -782,7 +810,7 @@ async fn removing_a_stack_keeps_its_volumes_unless_each_is_named() {
     assert!(remove(&["media_data"], "media").is_err());
     assert!(!fixture.daemon.has_request("DELETE /volumes/media_data"));
 
-    let job = fixture.finished_job(remove(&[], "").unwrap()).await;
+    let job = fixture.finished_job(remove(&[], "media").unwrap()).await;
     assert_eq!(job.summary.status, JobStatus::Succeeded);
     assert!(!fixture.daemon.has_request("DELETE /volumes/media_data"));
     assert!(fixture.path("stacks/media/compose.yaml").exists());
@@ -800,6 +828,119 @@ async fn removing_a_stack_keeps_its_volumes_unless_each_is_named() {
     assert!(fixture.daemon.has_request("DELETE /volumes/media_data"));
     assert!(fixture.daemon.has_request("DELETE /volumes/anonymous"));
     assert!(!fixture.daemon.has_request("DELETE /volumes/external"));
+}
+
+#[test]
+fn a_stack_without_volumes_needs_its_name_too() {
+    let fixture = Fixture::new();
+    fixture.create("media", "services: {}\n").unwrap();
+
+    for typed in ["", "Media", "media "] {
+        let refused = fixture.remove_stack(&[], typed);
+        assert!(matches!(refused, Err(AgentError::InvalidInput(_))));
+        assert_eq!(
+            fixture.last_audit(),
+            ("remove stack media".to_owned(), AuditResult::Failed)
+        );
+    }
+
+    let calls = fs::read_to_string(fixture.path("stacks/media.calls")).unwrap();
+    assert!(!calls.contains(" down"));
+}
+
+#[tokio::test]
+async fn a_running_job_keeps_restarts_away_and_is_recorded_first() {
+    let fixture = Fixture::new();
+    fixture.create_held("media");
+    let work = &fixture.dependencies.work;
+
+    let started = fixture.remove_stack(&[], "media").unwrap();
+    let AgentError::InvalidInput(message) = work
+        .begin_disruptive("restarting the server")
+        .err()
+        .unwrap()
+    else {
+        panic!("expected the reason");
+    };
+    assert!(message.contains("removing stack media"));
+    wait_until(|| fixture.last_audit().0 == "begin removing stack media").await;
+
+    fixture.release("media");
+    let job = fixture.finished_job(started).await;
+    assert_eq!(job.summary.status, JobStatus::Succeeded);
+    assert_eq!(
+        fixture.last_audit(),
+        (
+            "remove stack media and keep its volumes".to_owned(),
+            AuditResult::Succeeded
+        )
+    );
+    assert!(work.begin_disruptive("restarting the server").is_ok());
+}
+
+#[tokio::test]
+async fn no_job_starts_while_the_agent_may_be_restarted() {
+    let fixture = Fixture::new();
+    fixture.create("media", "services: {}\n").unwrap();
+    let installation = fixture
+        .dependencies
+        .work
+        .begin_disruptive("installing packages")
+        .unwrap();
+    let start = || {
+        fixture.call(Request::RunStack {
+            name: "media".to_owned(),
+            action: StackAction::Start,
+        })
+    };
+
+    let Err(AgentError::InvalidInput(message)) = start() else {
+        panic!("expected a refusal");
+    };
+    assert!(message.contains("installing packages"));
+    assert_eq!(
+        fixture.last_audit(),
+        ("start stack media".to_owned(), AuditResult::Failed)
+    );
+    assert!(fixture.remove_stack(&[], "media").is_err());
+
+    drop(installation);
+    fixture.finished_job(start().unwrap()).await;
+}
+
+#[tokio::test]
+async fn a_job_that_ended_with_the_agent_is_called_interrupted() {
+    let mut fixture = Fixture::new();
+    let start = |fixture: &Fixture| {
+        let request = Request::RunStack {
+            name: "media".to_owned(),
+            action: StackAction::Start,
+        };
+        fixture.call(request).unwrap()
+    };
+    fixture.create_held("media");
+    start(&fixture);
+
+    fixture.restart_agent();
+    fixture.restart_agent();
+
+    let jobs = fixture.overview().await.jobs;
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].status, JobStatus::Interrupted);
+    assert_eq!(jobs[0].stack.as_deref(), Some("media"));
+    assert_eq!(jobs[0].title, "start stack media");
+    let audit = fixture.audit();
+    assert_eq!(
+        audit[0],
+        ("start stack media".to_owned(), AuditResult::Failed)
+    );
+    assert_eq!(audit[1].0, "create stack media", "recorded once");
+
+    fixture.release("media");
+    let again = start(&fixture);
+    fixture.finished_job(again).await;
+    fixture.restart_agent();
+    assert!(fixture.overview().await.jobs.is_empty());
 }
 
 #[tokio::test]

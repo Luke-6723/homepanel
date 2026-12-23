@@ -21,7 +21,7 @@ const jobSummarySchema = z.object({
   id: z.number(),
   title: z.string(),
   stack: z.string().nullable(),
-  status: z.enum(['running', 'succeeded', 'failed']),
+  status: z.enum(['running', 'succeeded', 'failed', 'interrupted']),
   started_at: z.number(),
 });
 

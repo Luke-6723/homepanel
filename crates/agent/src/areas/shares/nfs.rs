@@ -1,10 +1,8 @@
 use std::{
     fs,
-    io::Write,
     net::{IpAddr, ToSocketAddrs},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
-    time::Duration,
 };
 
 use homepanel_protocol::{
@@ -13,26 +11,26 @@ use homepanel_protocol::{
 };
 use nix::sys::statfs::{FUSE_SUPER_MAGIC, statfs};
 use sha2::{Digest, Sha256};
-use tempfile::NamedTempFile;
 
-use super::{exports, samba::check_folder, snapshots::Snapshots, tool_failed};
+use super::{
+    exportfs::{ExportFiles, ExportTool, Exportfs, TOOL},
+    exports, offers,
+    samba::check_folder,
+    snapshots::Snapshots,
+    tool_failed,
+};
 use crate::{
     areas::Context,
-    command,
     config_writer::{ConfigTarget, ConfigWriter, FileSnapshot},
 };
 
-const TOOL: &str = "/usr/sbin/exportfs";
 const UNIT: &str = "nfs-server.service";
-const EXPORTS: &str = "/etc/exports";
-const MORE_EXPORTS: &str = "/etc/exports.d";
-/// What the server offers right now, written by `exportfs`.
-const ACTIVE_EXPORTS: &str = "/var/lib/nfs/etab";
-const TIMEOUT: Duration = Duration::from_secs(40);
 
 pub struct NfsServer {
     config_writer: Arc<ConfigWriter>,
-    files: Snapshots<(PathBuf, FileSnapshot)>,
+    files: ExportFiles,
+    tool: Arc<dyn ExportTool>,
+    seen: Snapshots<(PathBuf, FileSnapshot)>,
 }
 
 pub fn is_installed() -> bool {
@@ -41,24 +39,6 @@ pub fn is_installed() -> bool {
 
 fn invalid(message: impl Into<String>) -> AgentError {
     AgentError::InvalidInput(message.into())
-}
-
-/// `/etc/exports` first, then the files that other programs put beside it.
-fn export_files() -> Vec<PathBuf> {
-    let mut more: Vec<_> = fs::read_dir(MORE_EXPORTS)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            name.ends_with(".exports") && !name.starts_with('.')
-        })
-        .collect();
-    more.sort();
-    more.insert(0, PathBuf::from(EXPORTS));
-
-    more
 }
 
 fn text_of(snapshot: &FileSnapshot) -> Result<String, AgentError> {
@@ -70,23 +50,62 @@ fn text_of(snapshot: &FileSnapshot) -> Result<String, AgentError> {
 
 impl NfsServer {
     pub fn new(config_writer: Arc<ConfigWriter>) -> Self {
+        Self::on(config_writer, ExportFiles::default(), Arc::new(Exportfs))
+    }
+
+    pub fn on(
+        config_writer: Arc<ConfigWriter>,
+        files: ExportFiles,
+        tool: Arc<dyn ExportTool>,
+    ) -> Self {
         Self {
             config_writer,
-            files: Snapshots::new(),
+            files,
+            tool,
+            seen: Snapshots::new(),
         }
+    }
+
+    /// The main file first, then the ones that other programs put beside it.
+    fn export_files(&self) -> Vec<PathBuf> {
+        let mut more: Vec<_> = fs::read_dir(&self.files.more)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                name.ends_with(".exports") && !name.starts_with('.')
+            })
+            .collect();
+        more.sort();
+        more.insert(0, self.files.main.clone());
+
+        more
+    }
+
+    /// The empty line ends a file whose last line goes on in the next one.
+    fn all_exports(&self) -> Result<String, String> {
+        let mut all = String::new();
+        for path in self.export_files() {
+            let snapshot = FileSnapshot::read(&path).map_err(|error| error.to_string())?;
+            let contents = snapshot.contents().unwrap_or_default();
+            all.push_str(&String::from_utf8_lossy(contents));
+            all.push_str("\n\n");
+        }
+
+        Ok(all)
     }
 
     pub fn overview(&self) -> Result<Nfs, AgentError> {
         let mut all = Vec::new();
         let mut first_revision = None;
-        for path in export_files() {
+        for path in self.export_files() {
             let snapshot = FileSnapshot::read(&path)
                 .map_err(|error| tool_failed("The exports cannot be read.", error.to_string()))?;
             let text = text_of(&snapshot)?;
             let file = path.display().to_string();
-            let revision = self
-                .files
-                .remember(&file, text.as_bytes(), (path, snapshot));
+            let revision = self.seen.remember(&file, text.as_bytes(), (path, snapshot));
             first_revision.get_or_insert_with(|| revision.clone());
 
             all.extend(exports::parse(&text).into_iter().map(|entry| Export {
@@ -111,13 +130,13 @@ impl NfsServer {
         revision: &str,
         settings: &ExportSettings,
     ) -> Result<(), AgentError> {
-        let (_, snapshot) = self.files.find(revision)?;
+        let (_, snapshot) = self.seen.find(revision)?;
         check_settings(None, settings)?;
         let settings = &with_identity(settings, is_on_fuse(&settings.path));
         let line = exports::write_entry(settings, None);
         let contents = exports::append(&text_of(&snapshot)?, &line);
 
-        self.write(context, &snapshot, &contents, Some((&settings.path, line)))
+        self.write(context, &snapshot, &contents, Some(line), &[&settings.path])
     }
 
     pub fn change(
@@ -127,7 +146,7 @@ impl NfsServer {
         line: usize,
         settings: &ExportSettings,
     ) -> Result<(), AgentError> {
-        let (_, snapshot) = self.files.find(revision)?;
+        let (_, snapshot) = self.seen.find(revision)?;
         let text = text_of(&snapshot)?;
         let entry = find_entry(&text, line)?;
         check_settings(Some(&entry.settings), settings)?;
@@ -139,7 +158,8 @@ impl NfsServer {
             context,
             &snapshot,
             &contents,
-            Some((&settings.path, new_line)),
+            Some(new_line),
+            &[&entry.settings.path, &settings.path],
         )
     }
 
@@ -149,7 +169,7 @@ impl NfsServer {
         revision: &str,
         line: usize,
     ) -> Result<(), AgentError> {
-        let (_, snapshot) = self.files.find(revision)?;
+        let (_, snapshot) = self.seen.find(revision)?;
         let text = text_of(&snapshot)?;
         let entry = find_entry(&text, line)?;
 
@@ -158,6 +178,7 @@ impl NfsServer {
             &snapshot,
             &exports::replace(&text, &entry, None),
             None,
+            &[&entry.settings.path],
         )
     }
 
@@ -166,16 +187,27 @@ impl NfsServer {
         context: &Context<'_>,
         snapshot: &FileSnapshot,
         contents: &str,
-        expected: Option<(&str, String)>,
+        new_line: Option<String>,
+        paths: &[&str],
     ) -> Result<(), AgentError> {
         let target = ExportsFile {
-            expected,
-            apply_error: Mutex::new(None),
+            server: self,
+            new_line,
+            paths: paths.iter().flat_map(|path| with_real_path(path)).collect(),
+            reload_error: Mutex::new(None),
         };
 
         self.config_writer
             .write(context.actor, snapshot, contents.as_bytes(), &target)
     }
+}
+
+/// `exportfs` follows links, so the server can know a folder by another path.
+fn with_real_path(path: &str) -> Vec<PathBuf> {
+    let mut paths = vec![PathBuf::from(path)];
+    paths.extend(fs::canonicalize(path));
+
+    paths
 }
 
 /// Whether a program provides the filesystem, as mergerfs does.
@@ -275,8 +307,7 @@ pub fn check_client(client: &ExportClient) -> Result<(), AgentError> {
         return Err(invalid("Choose the access instead of the option rw or ro."));
     }
 
-    let is_pattern = host.contains(['*', '?', '/', '[', '@']);
-    if is_pattern || host.parse::<IpAddr>().is_ok() {
+    if !offers::is_single_host(host) || host.parse::<IpAddr>().is_ok() {
         return Ok(());
     }
     // `exportfs` only prints a warning about this and then exports nothing.
@@ -288,85 +319,75 @@ pub fn check_client(client: &ExportClient) -> Result<(), AgentError> {
 }
 
 struct ExportsFile<'a> {
-    /// The path and the line of the export that must be active afterwards.
-    expected: Option<(&'a str, String)>,
-    apply_error: Mutex<Option<String>>,
+    server: &'a NfsServer,
+    /// Missing when the export is removed.
+    new_line: Option<String>,
+    /// The folders whose access changes, by every path they have.
+    paths: Vec<PathBuf>,
+    reload_error: Mutex<Option<String>>,
 }
 
 impl ConfigTarget for ExportsFile<'_> {
     /// Checks only the changed line, or one bad export would block repairing another.
     fn validate(&self, _candidate: &Path) -> Result<(), String> {
-        let Some((_, line)) = &self.expected else {
+        let Some(line) = &self.new_line else {
             return Ok(());
         };
-        let mut file = NamedTempFile::new_in("/run").map_err(|error| error.to_string())?;
-        writeln!(file, "{line}").map_err(|error| error.to_string())?;
+        let exports = format!("{line}\n");
+        let hosts = offers::hosts_of(&exports);
 
-        try_exports(file.path())
+        self.server
+            .tool
+            .rehearse(&exports, &hosts)
+            .error
+            .map_or(Ok(()), Err)
     }
 
     /// `exportfs` also fails because of another export, for example when its disk is
-    /// missing. Whether this export works is decided by the health check.
+    /// missing. Whether this export is right is decided by the health check.
     fn apply(&self) -> Result<(), String> {
-        let error = run_in_unit(&[], TOOL).err();
-        *self
-            .apply_error
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = error;
-
-        Ok(())
-    }
-
-    fn check_health(&self) -> Result<(), String> {
-        let Some((path, _)) = &self.expected else {
-            return Ok(());
-        };
-        let active = fs::read_to_string(ACTIVE_EXPORTS).map_err(|error| error.to_string())?;
-        if exports::parse(&active)
-            .iter()
-            .any(|entry| entry.settings.path == *path)
-        {
-            return Ok(());
-        }
-
-        let error = self
-            .apply_error
+        let error = self.server.tool.reload().err();
+        self.reload_error
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        Err(error.unwrap_or_else(|| format!("The server does not offer {path}.")))
-    }
-}
+            .clone_from(&error);
+        let Some(error) = error else {
+            return Ok(());
+        };
 
-/// Lets the real tool and the kernel judge an exports file, without any effect on the
-/// server: the file, the list of active exports and the network are private to the unit.
-fn try_exports(file: &Path) -> Result<(), String> {
-    let as_exports = format!("--property=BindReadOnlyPaths={}:{EXPORTS}", file.display());
-    let mut properties = vec![
-        "--property=PrivateNetwork=yes",
-        "--property=PrivateMounts=yes",
-        "--property=TemporaryFileSystem=/var/lib/nfs",
-        &as_exports,
-    ];
-    let hidden = format!("--property=TemporaryFileSystem={MORE_EXPORTS}");
-    if Path::new(MORE_EXPORTS).exists() {
-        properties.push(&hidden);
+        // The tool may have stopped before it told the kernel.
+        self.server
+            .tool
+            .flush()
+            .map_err(|flush_error| format!("{error}\n{flush_error}"))
     }
 
-    run_in_unit(&properties, TOOL)
-}
+    /// Reads the files again, so that this also fits the original after a failure.
+    fn check_health(&self) -> Result<(), String> {
+        let exports = self.server.all_exports()?;
+        let wanted = self
+            .server
+            .tool
+            .rehearse(&exports, &offers::hosts_of(&exports));
+        let active = self.server.tool.active()?;
 
-/// The agent's own sandbox cannot write to the kernel's list of exports.
-fn run_in_unit(properties: &[&str], tool: &str) -> Result<(), String> {
-    let mut arguments = vec![
-        "--quiet",
-        "--collect",
-        "--wait",
-        "--pipe",
-        "--property=UMask=0022",
-    ];
-    arguments.extend(properties);
-    arguments.extend([tool, "-ra"]);
+        let mut outcome = offers::compare(&self.paths, &wanted.offered, &active);
+        let is_missing =
+            offers::has_any(&self.paths, &exports) && !offers::has_any(&self.paths, &active);
+        if outcome.is_ok() && is_missing {
+            outcome = Err("The server does not offer this folder.".to_owned());
+        }
 
-    command::run("systemd-run", &arguments, TIMEOUT).map(drop)
+        outcome.map_err(|difference| {
+            let reload_error = self
+                .reload_error
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take();
+            match reload_error.or(wanted.error) {
+                Some(error) => format!("{difference}\n{error}"),
+                None => difference,
+            }
+        })
+    }
 }

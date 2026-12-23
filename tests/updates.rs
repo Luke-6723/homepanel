@@ -4,6 +4,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    thread,
     time::SystemTime,
 };
 
@@ -19,6 +20,7 @@ use homepanel_agent::{
     },
     audit::{self, Actor},
     database::Database,
+    work::WorkBoard,
 };
 use homepanel_protocol::{
     AgentError, AuditEntry, AuditResult, ProblemKind,
@@ -34,6 +36,7 @@ struct State {
     has_docker: bool,
     is_unit_running: bool,
     refuses_unit: bool,
+    answers_too_late: bool,
     started: Vec<Vec<String>>,
     log: PathBuf,
     reboots: usize,
@@ -48,10 +51,15 @@ impl FakeMachine {
     }
 
     fn finish(&self, code: &str, output: &str) {
-        let mut state = self.0.lock().unwrap();
+        self.write_result(code, output);
+        self.change(|state| state.is_unit_running = false);
+    }
+
+    /// The unit is still there for a moment after this.
+    fn write_result(&self, code: &str, output: &str) {
+        let state = self.0.lock().unwrap();
         fs::write(&state.log, output).unwrap();
         fs::write(state.log.with_file_name("result"), code).unwrap();
-        state.is_unit_running = false;
     }
 }
 
@@ -96,6 +104,9 @@ impl Machine for FakeMachine {
             return Err("Failed to start transient service unit".to_owned());
         }
         state.is_unit_running = true;
+        if state.answers_too_late {
+            return Err("systemd-run did not finish within 20 seconds.".to_owned());
+        }
         state.log = log.to_owned();
         let arguments = arguments.iter().skip(1).map(|text| (*text).to_owned());
         state.started.push(arguments.collect());
@@ -139,7 +150,9 @@ impl Panel {
         }
     }
 
+    /// Also forgets which work was under way, as a new process does.
     fn restart_agent(&mut self) {
+        self.dependencies.work = WorkBoard::default();
         let machine = Arc::clone(&self.machine) as Arc<dyn Machine>;
         self.updates = Updates::on(&self.dependencies, machine);
     }
@@ -168,6 +181,10 @@ impl Panel {
 
     fn audit(&self) -> Vec<AuditEntry> {
         audit::list(&self.database.lock(), None, 0).unwrap().entries
+    }
+
+    fn is_other_work_allowed(&self) -> bool {
+        self.dependencies.work.begin("preparing a disk").is_ok()
     }
 
     fn problem_kinds(&self) -> Vec<ProblemKind> {
@@ -365,6 +382,92 @@ fn nothing_else_starts_during_a_run() {
         assert!(matches!(result, Err(AgentError::InvalidInput(_))));
     }
     assert_eq!(panel.machine.0.lock().unwrap().reboots, 0);
+}
+
+#[test]
+fn an_installation_keeps_other_work_away_until_its_unit_ends() {
+    let mut panel = Panel::new();
+    panel.send(Request::Install(Scope::All)).unwrap();
+    assert!(!panel.is_other_work_allowed());
+
+    panel.restart_agent();
+    assert!(!panel.is_other_work_allowed(), "held again after a restart");
+
+    panel.machine.write_result("0\n", "Done\n");
+    panel.updates.check();
+    assert_eq!(panel.state(), Some(RunState::Succeeded));
+    assert!(!panel.is_other_work_allowed(), "the unit is still running");
+
+    panel.machine.change(|state| state.is_unit_running = false);
+    panel.updates.check();
+    assert!(panel.is_other_work_allowed());
+    panel.restart_agent();
+    assert!(panel.is_other_work_allowed());
+}
+
+#[test]
+fn a_unit_that_answers_too_late_still_keeps_other_work_away() {
+    let panel = Panel::new();
+    panel.machine.change(|state| state.answers_too_late = true);
+
+    assert!(panel.send(Request::Install(Scope::All)).is_err());
+    assert!(!panel.is_other_work_allowed());
+
+    panel.machine.change(|state| state.is_unit_running = false);
+    panel.updates.check();
+    assert!(panel.is_other_work_allowed());
+}
+
+#[test]
+fn work_that_must_not_be_cut_off_stops_a_restart_and_an_installation() {
+    let panel = Panel::new();
+    let erasing = panel.dependencies.work.begin("preparing a disk").unwrap();
+
+    for request in [
+        Request::Reboot,
+        Request::Install(Scope::All),
+        Request::InstallSoftware(Software::Samba),
+    ] {
+        let Err(AgentError::InvalidInput(message)) = panel.send(request) else {
+            panic!("expected a refusal");
+        };
+        assert!(message.contains("preparing a disk"));
+        assert_eq!(panel.audit()[0].result, AuditResult::Failed);
+    }
+    let state = panel.machine.0.lock().unwrap();
+    assert_eq!((state.reboots, state.started.len()), (0, 0));
+    drop(state);
+    assert_eq!(panel.audit().len(), 3);
+
+    drop(erasing);
+    panel.send(Request::Reboot).unwrap();
+    panel.updates.check();
+    assert!(!panel.is_other_work_allowed());
+    assert!(panel.send(Request::Install(Scope::All)).is_err());
+}
+
+#[test]
+fn of_many_disruptive_requests_only_one_starts() {
+    let panel = Panel::new();
+
+    let started = thread::scope(|scope| {
+        let requests: Vec<_> = (0..16)
+            .map(|index| {
+                let panel = &panel;
+                scope.spawn(move || {
+                    if index % 2 == 0 {
+                        return panel.send(Request::Reboot).is_ok();
+                    }
+                    panel.send(Request::Install(Scope::All)).is_ok()
+                })
+            })
+            .collect();
+
+        let results = requests.into_iter().map(|request| request.join().unwrap());
+        results.filter(|&is_started| is_started).count()
+    });
+
+    assert_eq!(started, 1);
 }
 
 #[test]

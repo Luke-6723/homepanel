@@ -243,8 +243,11 @@ test('removing a stack keeps its volumes unless each is confirmed', async () => 
   await user.click(await screen.findByRole('button', { name: 'Remove stack' }));
   let dialog = within(await screen.findByRole('dialog'));
   expect(await dialog.findByText('Its volumes are kept.')).toBeTruthy();
+  expect(dialog.getByText(/outside its volumes and mounted folders are lost/)).toBeTruthy();
   await user.click(dialog.getByRole('button', { name: 'Remove stack' }));
-  expect(bodies).toEqual([{ volumes: [], typed: '' }]);
+  expect(bodies).toHaveLength(0);
+  await user.type(dialog.getByRole('textbox'), 'media{Enter}');
+  expect(bodies).toEqual([{ volumes: [], typed: 'media' }]);
 
   await user.click(await screen.findByRole('button', { name: 'Remove stack' }));
   dialog = within(await screen.findByRole('dialog'));
@@ -266,6 +269,21 @@ test('work that is under way is shown with its output', async () => {
   const output = await screen.findByLabelText<HTMLTextAreaElement>('Output of update stack media');
   expect(output.value).toContain('web Pulling');
   expect(screen.getByRole('button', { name: 'Start' }).getAttribute('aria-disabled')).toBe('true');
+});
+
+test('a job that an agent restart cut off is called interrupted', async () => {
+  const title = 'remove stack media with volumes media_data';
+  const job = { id: 1, title, stack: 'media', status: 'interrupted', started_at: 1 };
+  FakeSocket.answers['/api/docker/jobs/1/live'] = { ...job, output: 'The output is lost.\n' };
+  fakeServer({ 'GET /api/docker/stacks/media': () => json(detail) });
+  const user = userEvent.setup();
+  open('/docker', { ...overview, jobs: [job] });
+
+  expect(await screen.findByText('Interrupted')).toBeTruthy();
+  expect(screen.getByText(title)).toBeTruthy();
+  await user.click(screen.getByRole('link', { name: 'Open media' }));
+  expect(await screen.findByText(/^Interrupted, because homepanel stopped/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Start' }).getAttribute('aria-disabled')).toBe('false');
 });
 
 test('a log is followed', async () => {
