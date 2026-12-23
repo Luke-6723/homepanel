@@ -117,3 +117,23 @@ pub fn save(connection: &Connection, disk: &str, reading: &Reading) -> Result<()
 
     Ok(())
 }
+
+/// Moves what is saved about a disk, unless there is something under its new name already.
+pub fn rename(
+    connection: &Connection,
+    before: &str,
+    after: &str,
+    fact: &str,
+) -> Result<(), DatabaseError> {
+    connection.execute(
+        "UPDATE OR IGNORE storage_readings SET disk = ?2 WHERE disk = ?1",
+        params![before, after],
+    )?;
+    connection.execute(
+        "UPDATE OR IGNORE storage_acknowledgements SET subject = ?2
+         WHERE subject = ?1 AND fact = ?3",
+        params![before, after, fact],
+    )?;
+
+    Ok(())
+}

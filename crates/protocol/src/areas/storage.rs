@@ -29,7 +29,7 @@ pub enum Request {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum Response {
-    Overview(Overview),
+    Overview(Box<Overview>),
     Locations(Vec<Location>),
     Done,
 }
@@ -44,7 +44,10 @@ pub struct Overview {
     pub disks: Vec<Disk>,
     pub filesystems: Vec<Filesystem>,
     pub pools: Vec<Pool>,
-    /// The disk being prepared, or the last one since the agent started.
+    /// Every RAID that runs with fewer disks than it should have.
+    pub degraded_raids: Vec<DegradedRaid>,
+    /// The disk being prepared, or the last one since the agent started, or one
+    /// that the last stop of the agent interrupted.
     pub preparation: Option<Preparation>,
     /// False when `smartctl` is not installed.
     pub can_read_health: bool,
@@ -79,6 +82,8 @@ pub struct Health {
     pub is_asleep: bool,
     /// The last time the disk was awake and answered.
     pub reading: Option<Reading>,
+    /// How many times in a row the disk was awake and did not answer. `reading` is older.
+    pub failed_reads: u32,
     /// The user has seen this many bad sectors and does not want to be told again.
     pub are_sectors_acknowledged: bool,
 }
@@ -125,15 +130,27 @@ pub struct Space {
 pub struct Pool {
     pub mount_point: String,
     pub is_mounted: bool,
+    /// It is not mounted, although fstab says that it should be.
+    pub is_missing: bool,
     pub space: Option<Space>,
     pub members: Vec<Member>,
     pub create_policy: String,
     pub minimum_free_bytes: u64,
-    /// Every member is on a mirror or parity RAID.
+    /// Every member is on a mirror or parity RAID, and no disk of one is missing.
     pub has_redundancy: bool,
+    /// It would have redundancy if no disk of a RAID were missing.
+    pub is_degraded: bool,
     pub is_missing_redundancy_acknowledged: bool,
     /// Why the pool cannot be changed here, or `None` when it can.
     pub read_only_reason: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DegradedRaid {
+    pub name: String,
+    /// For example `raid1`.
+    pub level: String,
+    pub missing_disks: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -181,6 +198,8 @@ pub struct Preparation {
     pub is_finished: bool,
     /// Set when `step` failed.
     pub error: Option<String>,
+    /// The agent stopped during `step`.
+    pub is_interrupted: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

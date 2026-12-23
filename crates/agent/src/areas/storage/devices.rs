@@ -1,6 +1,7 @@
 //! What disks there are, what is on them, and which of them may be erased.
 
 use std::{
+    collections::BTreeSet,
     fs::{self, OpenOptions},
     os::unix::fs::OpenOptionsExt,
     path::Path,
@@ -17,8 +18,10 @@ use crate::command;
 const LSBLK_LIMIT: Duration = Duration::from_secs(20);
 const PROBE_LIMIT: Duration = Duration::from_secs(60);
 const LSBLK_COLUMNS: &str =
-    "NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,UUID,PARTUUID,PARTLABEL,MOUNTPOINTS,MODEL,SERIAL,ROTA,RO";
+    "NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,UUID,PARTUUID,PARTLABEL,MOUNTPOINTS,MODEL,SERIAL,WWN,ROTA,RO";
 const TEST_FILE_PREFIX: &str = "hpt-";
+/// The part of a GPT that keeps old programs away.
+const GPT_COMPANION: &str = "PMBR";
 const SWAP: &str = "[SWAP]";
 const SYSTEM_FOLDERS: [&str; 6] = ["/boot", "/efi", "/usr", "/var", "/etc", "/home"];
 
@@ -46,6 +49,8 @@ pub struct Device {
     mountpoints: Vec<Option<String>>,
     pub model: Option<String>,
     serial: Option<String>,
+    #[serde(default)]
+    wwn: Option<String>,
     #[serde(rename = "rota")]
     pub is_rotational: bool,
     #[serde(rename = "ro")]
@@ -55,11 +60,27 @@ pub struct Device {
     /// Names of devices built on this one, from the kernel.
     #[serde(skip)]
     holders: Vec<String>,
+    /// The kernel gives every disk that it finds a new number, which no other disk gets
+    /// until the next start. `None` for a partition.
+    #[serde(default)]
+    pub sequence: Option<u64>,
+    /// How many disks a RAID lacks, from the kernel.
+    #[serde(default)]
+    pub missing_disks: Option<u64>,
 }
 
 #[derive(Deserialize)]
 struct Listing {
     blockdevices: Vec<Device>,
+}
+
+/// Tells a disk from the others, also after its name changed.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Identity {
+    pub key: String,
+    /// False when the disk reports nothing that only it has. The key then holds only until
+    /// it is disconnected, and must not be saved.
+    pub is_lasting: bool,
 }
 
 /// What else decides whether a disk is in use.
@@ -104,9 +125,46 @@ impl Device {
             .filter(|serial| !serial.is_empty())
     }
 
-    /// Tells this disk from others, also after its name changed.
-    pub fn identity(&self) -> &str {
-        self.serial().unwrap_or(&self.name)
+    /// Many USB adapters give every disk the same serial number, so that alone is not enough.
+    pub fn identity(&self, all: &[Self]) -> Option<Identity> {
+        let own = self.reported_identity();
+        let is_shared = all
+            .iter()
+            .any(|other| other.name != self.name && other.reported_identity() == own);
+        if let Some(key) = own
+            && !is_shared
+        {
+            return Some(Identity {
+                key,
+                is_lasting: true,
+            });
+        }
+
+        Some(Identity {
+            key: format!("disk number {}", self.sequence?),
+            is_lasting: false,
+        })
+    }
+
+    fn reported_identity(&self) -> Option<String> {
+        let parts: Vec<_> = [self.serial(), self.wwn.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect();
+        if parts.is_empty() {
+            return None;
+        }
+
+        Some(parts.join(" "))
+    }
+
+    /// The name of another disk with the same serial number.
+    pub fn serial_twin<'a>(&self, all: &'a [Self]) -> Option<&'a str> {
+        let serial = self.serial()?;
+
+        all.iter()
+            .find(|other| other.name != self.name && other.serial() == Some(serial))
+            .map(|other| other.name.as_str())
     }
 
     pub fn contents(&self) -> Vec<Content> {
@@ -158,7 +216,7 @@ pub fn read(scope: Scope) -> Result<Vec<Device>, String> {
 
     devices.retain_mut(|device| is_disk(device, scope));
     for device in &mut devices {
-        read_holders(device);
+        read_kernel_facts(device);
     }
 
     Ok(devices)
@@ -194,7 +252,20 @@ fn test_file_name(device: &str) -> Option<String> {
     Some(name.to_owned())
 }
 
-fn read_holders(device: &mut Device) {
+/// Another disk under the same name has another number.
+pub fn read_sequence(name: &str) -> Option<u64> {
+    read_number(name, "diskseq")
+}
+
+fn read_number(name: &str, fact: &str) -> Option<u64> {
+    let text = fs::read_to_string(format!("/sys/class/block/{name}/{fact}")).ok()?;
+
+    text.trim().parse().ok()
+}
+
+fn read_kernel_facts(device: &mut Device) {
+    device.sequence = read_sequence(&device.name);
+    device.missing_disks = read_number(&device.name, "md/degraded");
     if let Ok(holders) = fs::read_dir(format!("/sys/class/block/{}/holders", device.name)) {
         device.holders = holders
             .flatten()
@@ -202,7 +273,7 @@ fn read_holders(device: &mut Device) {
             .collect();
     }
     for child in &mut device.children {
-        read_holders(child);
+        read_kernel_facts(child);
     }
 }
 
@@ -223,7 +294,7 @@ pub fn refusal(disk: &Device, usage: &Usage<'_>) -> Option<String> {
 
     tree.iter()
         .find_map(|device| device_refusal(device, disk, usage))
-        .or_else(|| identity_refusal(disk))
+        .or_else(|| identity_refusal(disk, usage.all))
 }
 
 fn device_refusal(device: &Device, disk: &Device, usage: &Usage<'_>) -> Option<String> {
@@ -262,7 +333,7 @@ fn device_refusal(device: &Device, disk: &Device, usage: &Usage<'_>) -> Option<S
     None
 }
 
-fn identity_refusal(disk: &Device) -> Option<String> {
+fn identity_refusal(disk: &Device, all: &[Device]) -> Option<String> {
     if disk.is_read_only {
         return Some("It is read-only.".to_owned());
     }
@@ -271,6 +342,11 @@ fn identity_refusal(disk: &Device) -> Option<String> {
             "It reports no serial number, so homepanel cannot make sure that it is the right disk."
                 .to_owned(),
         );
+    }
+    if let Some(twin) = disk.serial_twin(all) {
+        return Some(format!(
+            "{twin} reports the same serial number, so homepanel cannot tell the two apart. Disconnect one of them first."
+        ));
     }
 
     None
@@ -316,35 +392,76 @@ fn is_part_of_mounted_filesystem(device: &Device, all: &[Device]) -> bool {
             .any(|other| other.uuid == device.uuid && other.mount_points().next().is_some())
 }
 
-/// Looks at the disk itself instead of what udev remembers, and asks the kernel for sole
-/// use, which it refuses for a disk that anything uses, in any mount namespace.
-pub fn ensure_unused(disk: &Device) -> Result<(), String> {
+/// Looks at the disk itself instead of what udev remembers. `path` tells where each device
+/// of the disk is.
+pub fn check_signatures(
+    disk: &Device,
+    path: impl Fn(&Device) -> Result<String, String>,
+) -> Result<(), String> {
     for device in disk.tree() {
-        // Fails when it finds nothing, which is what a new disk looks like.
-        let found = command::run(
-            "blkid",
-            &[
-                "--probe",
-                "--match-tag",
-                "TYPE",
-                "--output",
-                "value",
-                &device.path,
-            ],
-            PROBE_LIMIT,
-        )
-        .unwrap_or_default();
-        if let Some(owner) = member_of(found.trim()) {
-            return Err(format!("{} belongs to {owner}.", device.name));
+        let name = &device.name;
+        let arguments = ["--no-act", "--json", "--output", "TYPE", &path(device)?];
+        let found = command::run("wipefs", &arguments, PROBE_LIMIT)
+            .and_then(|report| parse_signatures(&report))
+            .map_err(|error| format!("homepanel could not read what is on {name}: {error}"))?;
+        if let Some(reason) = signature_refusal(name, &found) {
+            return Err(reason);
         }
     }
 
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct SignatureReport {
+    signatures: Vec<Signature>,
+}
+
+#[derive(Deserialize)]
+struct Signature {
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+/// The kinds of everything found, each once.
+pub fn parse_signatures(report: &str) -> Result<BTreeSet<String>, String> {
+    let report: SignatureReport =
+        serde_json::from_str(report).map_err(|error| format!("wipefs: {error}"))?;
+
+    Ok(report
+        .signatures
+        .into_iter()
+        .map(|signature| signature.kind)
+        .filter(|kind| kind != GPT_COMPANION)
+        .collect())
+}
+
+/// `blkid` finds nothing on a device with signatures that contradict each other, so a disk
+/// with a pool on it can look empty everywhere else.
+pub fn signature_refusal(name: &str, found: &BTreeSet<String>) -> Option<String> {
+    let list = found.iter().map(String::as_str).collect::<Vec<_>>();
+    let list = list.join(", ");
+    if let Some(owner) = found.iter().find_map(|kind| member_of(kind)) {
+        return Some(format!("{name} belongs to {owner}. Found on it: {list}."));
+    }
+    if found.len() > 1 {
+        return Some(format!(
+            "{name} has the marks of more than one use, so homepanel cannot tell what would be lost. Found on it: {list}."
+        ));
+    }
+
+    None
+}
+
+/// Asks the kernel for sole use, which it refuses for a disk that anything uses, in any
+/// mount namespace.
+pub fn ensure_unused(path: &str) -> Result<(), String> {
     OpenOptions::new()
         .read(true)
         .custom_flags(OFlag::O_EXCL.bits())
-        .open(&disk.path)
+        .open(path)
         .map(drop)
-        .map_err(|error| format!("{} is in use: {error}.", disk.name))
+        .map_err(|error| format!("The disk is in use: {error}."))
 }
 
 pub fn space(path: &str) -> Option<Space> {

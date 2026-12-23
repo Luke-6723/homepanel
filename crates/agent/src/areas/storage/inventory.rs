@@ -2,7 +2,7 @@
 
 use std::{fs, path::Path};
 
-use homepanel_protocol::areas::storage::{Filesystem, Member, Pool};
+use homepanel_protocol::areas::storage::{DegradedRaid, Filesystem, Member, Pool};
 
 use super::{
     devices::{self, Device, Scope, Usage},
@@ -29,6 +29,8 @@ pub struct Inventory {
 struct Place<'a> {
     disk: &'a Device,
     is_on_redundant_raid: bool,
+    /// Whether that RAID runs with every disk it should have.
+    is_raid_complete: bool,
 }
 
 impl Inventory {
@@ -40,7 +42,7 @@ impl Inventory {
         Ok(Self {
             devices: devices::read(scope)?,
             entries: fstab::parse(&read(fstab)?),
-            mounts: parse_mounts(&read(Path::new("/proc/self/mountinfo"))?),
+            mounts: read_mounts()?,
             scope,
             swaps: read(Path::new("/proc/swaps"))?,
         })
@@ -119,7 +121,7 @@ impl Inventory {
         is_in_fstab
             && !is_member
             && !devices::is_system_folder(mount_point)
-            && !mount_point.contains([':', '=', ',', '*', '?', '[', '\\'])
+            && mergerfs::is_possible_member(mount_point)
             && !mount_point.contains(char::is_whitespace)
     }
 
@@ -164,21 +166,32 @@ impl Inventory {
             .rfind(|mount| mount.mount_point == mount_point)
             .is_some_and(|mount| mergerfs::is_pool(&mount.kind));
         let running = is_mounted.then(|| Settings::read_running(mount_point));
-        let read_only_reason = read_only_reason(entries.len(), running.as_ref());
+        let read_only_reason = read_only_reason(&entries, running.as_ref());
         let settings = match running {
             Some(Ok(settings)) => settings,
             _ => Settings::from_entry(entries.first()?, None),
         };
 
+        let places: Vec<_> = settings
+            .branches
+            .iter()
+            .map(|branch| self.place(&branch.path))
+            .collect();
+        let is_on_raids = !places.is_empty()
+            && places.iter().all(|place| {
+                place
+                    .as_ref()
+                    .is_some_and(|place| place.is_on_redundant_raid)
+            });
+        let is_complete = places.iter().flatten().all(|place| place.is_raid_complete);
+
         Some(Pool {
             mount_point: mount_point.to_owned(),
             is_mounted,
+            is_missing: !is_mounted && entries.iter().any(|entry| self.is_expected(entry)),
             space: is_mounted.then(|| devices::space(mount_point)).flatten(),
-            has_redundancy: !settings.branches.is_empty()
-                && settings.branches.iter().all(|branch| {
-                    self.place(&branch.path)
-                        .is_some_and(|place| place.is_on_redundant_raid)
-                }),
+            has_redundancy: is_on_raids && is_complete,
+            is_degraded: is_on_raids && !is_complete,
             members: settings
                 .branches
                 .iter()
@@ -189,6 +202,35 @@ impl Inventory {
             is_missing_redundancy_acknowledged: false,
             read_only_reason,
         })
+    }
+
+    /// Whether fstab says that something is mounted there all the time. An automount only
+    /// mounts it when somebody looks.
+    fn is_expected(&self, entry: &Entry) -> bool {
+        let is_automount_ready = self
+            .mounts
+            .iter()
+            .any(|mount| mount.mount_point == entry.mount_point && mount.kind == "autofs");
+
+        !is_automount_ready && !entry.options.split(',').any(|option| option == "noauto")
+    }
+
+    /// Every RAID that lacks a disk. Each of its disks has it in its tree.
+    pub fn degraded_raids(&self) -> Vec<DegradedRaid> {
+        let mut found: Vec<DegradedRaid> = Vec::new();
+        for (_, device) in self.mounted_devices() {
+            let missing_disks = device.missing_disks.unwrap_or(0);
+            if missing_disks == 0 || found.iter().any(|known| known.name == device.name) {
+                continue;
+            }
+            found.push(DegradedRaid {
+                name: device.name.clone(),
+                level: device.kind.clone(),
+                missing_disks,
+            });
+        }
+
+        found
     }
 
     fn member(&self, path: &str) -> Member {
@@ -223,27 +265,32 @@ impl Inventory {
         let (disk, device) = self
             .mounted_devices()
             .find(|(_, device)| device.mount_points().any(|point| point == mount_point))?;
-        let is_on_redundant_raid = disk
+        let raids: Vec<_> = disk
             .tree()
             .into_iter()
             .filter(|between| REDUNDANT_RAID.contains(&between.kind.as_str()))
-            .any(|raid| raid.tree().iter().any(|above| above.name == device.name));
+            .filter(|raid| raid.tree().iter().any(|above| above.name == device.name))
+            .collect();
 
         Some(Place {
             disk,
-            is_on_redundant_raid,
+            is_on_redundant_raid: !raids.is_empty(),
+            is_raid_complete: raids.iter().all(|raid| raid.missing_disks == Some(0)),
         })
     }
 }
 
-fn read_only_reason(entries: usize, running: Option<&Result<Settings, String>>) -> Option<String> {
-    if entries == 0 {
+fn read_only_reason(
+    entries: &[&Entry],
+    running: Option<&Result<Settings, String>>,
+) -> Option<String> {
+    let Some(entry) = entries.first() else {
         return Some(
             "This pool is not in the list of mounts (fstab), so homepanel cannot change it."
                 .to_owned(),
         );
-    }
-    if entries > 1 {
+    };
+    if entries.len() > 1 {
         return Some(
             "This pool is in the list of mounts (fstab) more than once, so homepanel cannot tell which one counts."
                 .to_owned(),
@@ -253,8 +300,18 @@ fn read_only_reason(entries: usize, running: Option<&Result<Settings, String>>) 
     match running {
         None => Some("The pool is not mounted, so a change could not be tested.".to_owned()),
         Some(Err(message)) => Some(format!("The pool does not answer. {message}")),
-        Some(Ok(_)) => None,
+        Some(Ok(running)) => mergerfs::member_difference(entry, running),
     }
+}
+
+/// The agent has a mount namespace of its own, so this asks the first process, whose mounts
+/// are the ones that the rest of the server uses. Only root may look there.
+pub fn read_mounts() -> Result<Vec<Mount>, String> {
+    let text = fs::read_to_string("/proc/1/mountinfo")
+        .or_else(|_| fs::read_to_string("/proc/self/mountinfo"))
+        .map_err(|error| format!("the list of mounts: {error}"))?;
+
+    Ok(parse_mounts(&text))
 }
 
 pub fn parse_mounts(text: &str) -> Vec<Mount> {

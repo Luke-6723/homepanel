@@ -5,6 +5,8 @@ pub mod health;
 pub mod inventory;
 pub mod mergerfs;
 mod prepare;
+pub mod progress;
+pub mod target;
 
 use std::{
     collections::HashMap,
@@ -14,11 +16,11 @@ use std::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use homepanel_protocol::{
-    AgentError,
+    AgentError, AuditAction, AuditResult,
     areas::storage::{
         Acknowledgement, Disk, Health, Location, Overview, Pool, PoolChange, Preparation,
         PreparationStep, PrepareDisk, Reading, Request, Response, StreamRequest,
@@ -27,8 +29,8 @@ use homepanel_protocol::{
 use rusqlite::params;
 
 use self::{
-    devices::{Device, Scope},
-    findings::OverLimit,
+    devices::{Device, Identity, Scope},
+    findings::Memory,
     fstab::Entry,
     health::Answer,
     inventory::Inventory,
@@ -36,7 +38,7 @@ use self::{
 };
 use super::{Context, Dependencies};
 use crate::{
-    audit::Actor,
+    audit::{self, Actor, NewEntry},
     config_writer::{ConfigWriter, FileSnapshot},
     database::{Database, DatabaseError},
     problems::ProblemBoard,
@@ -44,6 +46,7 @@ use crate::{
     settings,
     stream::{StreamChannel, StreamError},
     thresholds,
+    work::WorkBoard,
 };
 
 const AREA: &str = "storage";
@@ -78,6 +81,8 @@ const BAD_SECTORS: &str = "bad_sectors";
 struct Known {
     reading: Option<Reading>,
     is_asleep: bool,
+    /// Questions in a row that an awake disk did not answer.
+    failed_reads: u32,
     activity: Option<u64>,
 }
 
@@ -85,11 +90,12 @@ pub struct Storage {
     database: Arc<Database>,
     config_writer: Arc<ConfigWriter>,
     problems: Arc<ProblemBoard>,
+    work: WorkBoard,
     fstab: PathBuf,
     scope: Scope,
     known: Mutex<HashMap<String, Known>>,
     preparation: Mutex<Option<Preparation>>,
-    over_limit: Mutex<OverLimit>,
+    memory: Mutex<Memory>,
     checking: Mutex<()>,
     has_checked: AtomicBool,
 }
@@ -120,11 +126,12 @@ impl Storage {
             database: Arc::clone(&dependencies.database),
             config_writer: Arc::clone(&dependencies.config_writer),
             problems: Arc::clone(&dependencies.problems),
+            work: dependencies.work.clone(),
             fstab,
             scope,
             known: Mutex::default(),
             preparation: Mutex::default(),
-            over_limit: Mutex::default(),
+            memory: Mutex::default(),
             checking: Mutex::default(),
             has_checked: AtomicBool::new(false),
         };
@@ -132,14 +139,41 @@ impl Storage {
             tracing::error!("could not load what is known about the disks: {error}");
         }
 
+        if let Err(error) = storage.load_interrupted() {
+            tracing::error!("could not load the last preparation: {error}");
+        }
+
         storage
+    }
+
+    /// A disk that the last run of the agent left half done.
+    fn load_interrupted(&self) -> Result<(), DatabaseError> {
+        let connection = self.database.lock();
+        let Some((preparation, actor)) = progress::interrupted(&connection)? else {
+            return Ok(());
+        };
+
+        let entry = NewEntry {
+            at: unix_time(),
+            actor: &actor,
+            action: AuditAction::Perform,
+            target: &phrase_for(&preparation),
+            result: AuditResult::Failed,
+            detail: "The agent stopped before it was done",
+        };
+        audit::record(&connection, &entry)?;
+        progress::clear(&connection)?;
+        *lock(&self.preparation) = Some(preparation);
+
+        Ok(())
     }
 
     fn load(&self) -> Result<(), DatabaseError> {
         self.database.migrate_area(AREA, MIGRATIONS)?;
         let connection = self.database.lock();
 
-        *lock(&self.over_limit) = settings::read(&connection, OVER_LIMIT)?.unwrap_or_default();
+        lock(&self.memory).over_limit =
+            settings::read(&connection, OVER_LIMIT)?.unwrap_or_default();
         *lock(&self.known) = health::load_all(&connection)?
             .into_iter()
             .map(|(disk, reading)| {
@@ -199,12 +233,13 @@ impl Storage {
 
     fn try_publish(&self) -> Result<(), AgentError> {
         let overview = self.overview()?;
-        let mut over_limit = lock(&self.over_limit);
-        let before = over_limit.clone();
+        let mut memory = lock(&self.memory);
+        let before = memory.over_limit.clone();
         let limits = thresholds::load(&self.database.lock()).map_err(internal)?;
-        let problems = findings::find(&overview, limits, &mut over_limit);
-        if *over_limit != before {
-            settings::write(&self.database.lock(), OVER_LIMIT, &*over_limit).map_err(internal)?;
+        let problems = findings::find(&overview, limits, &mut memory, Instant::now());
+        if memory.over_limit != before {
+            settings::write(&self.database.lock(), OVER_LIMIT, &memory.over_limit)
+                .map_err(internal)?;
         }
         self.problems.publish(AREA, problems);
 
@@ -219,39 +254,85 @@ impl Storage {
             return Ok(());
         }
 
-        for disk in devices::read(self.scope)? {
+        let disks = devices::read(self.scope)?;
+        self.adopt_old_readings(&disks)
+            .map_err(|error| error.to_string())?;
+        for disk in &disks {
+            let Some(identity) = disk.identity(&disks) else {
+                continue;
+            };
             let before = lock(&self.known)
-                .get(disk.identity())
+                .get(&identity.key)
                 .cloned()
                 .unwrap_or_default();
             let activity = health::activity(&disk.name);
             if !is_forced && is_idle(&before, activity) {
                 continue;
             }
-            self.ask_disk(&disk, before, activity);
+            self.ask_disk(disk, &identity, before, activity);
         }
 
         Ok(())
     }
 
-    fn ask_disk(&self, disk: &Device, before: Known, activity: Option<u64>) {
+    /// Earlier versions knew a disk by its serial number alone.
+    fn adopt_old_readings(&self, disks: &[Device]) -> Result<(), DatabaseError> {
+        for disk in disks {
+            let Some(serial) = disk.serial() else {
+                continue;
+            };
+            let Some(identity) = disk.identity(disks) else {
+                continue;
+            };
+            let is_certain = identity.is_lasting && disk.serial_twin(disks).is_none();
+            if !is_certain || identity.key == serial {
+                continue;
+            }
+
+            health::rename(&self.database.lock(), serial, &identity.key, BAD_SECTORS)?;
+            let mut known = lock(&self.known);
+            if let Some(reading) = known.remove(serial) {
+                known.entry(identity.key).or_insert(reading);
+            }
+        }
+
+        Ok(())
+    }
+
+    fn ask_disk(&self, disk: &Device, identity: &Identity, before: Known, activity: Option<u64>) {
         let mut known = Known { activity, ..before };
-        match health::ask(&disk.path, unix_time()) {
-            Answer::Asleep => known.is_asleep = true,
+        let answer = health::ask(&disk.path, unix_time());
+        if devices::read_sequence(&disk.name) != disk.sequence {
+            tracing::warn!(
+                "{} is now another disk, so its answer does not count",
+                disk.name
+            );
+            return;
+        }
+
+        match answer {
+            Answer::Asleep => {
+                known.is_asleep = true;
+                known.failed_reads = 0;
+            }
             Answer::Read(reading) => {
-                if let Err(error) = health::save(&self.database.lock(), disk.identity(), &reading) {
+                if identity.is_lasting
+                    && let Err(error) = health::save(&self.database.lock(), &identity.key, &reading)
+                {
                     tracing::error!("could not keep the health of {}: {error}", disk.name);
                 }
                 known.is_asleep = false;
+                known.failed_reads = 0;
                 known.reading = Some(reading);
             }
             Answer::Nothing => {
                 tracing::warn!("{} did not report its health", disk.name);
                 known.is_asleep = false;
+                known.failed_reads = known.failed_reads.saturating_add(1);
             }
         }
 
-        lock(&self.known).insert(disk.identity().to_owned(), known);
+        lock(&self.known).insert(identity.key.clone(), known);
     }
 
     /// Runs on a thread that may block.
@@ -261,7 +342,11 @@ impl Storage {
         request: Request,
     ) -> Result<Response, AgentError> {
         match request {
-            Request::Overview => return self.overview().map(Response::Overview),
+            Request::Overview => {
+                return self
+                    .overview()
+                    .map(|overview| Response::Overview(Box::new(overview)));
+            }
             Request::Locate { pool, path } => {
                 return self.locate(&pool, &path).map(Response::Locations);
             }
@@ -301,8 +386,10 @@ impl Storage {
             .devices
             .iter()
             .map(|disk| {
-                let known = known.get(disk.identity()).cloned().unwrap_or_default();
-                let seen = amount(BAD_SECTORS, disk.identity());
+                let identity = disk.identity(&inventory.devices);
+                let key = identity.map(|identity| identity.key).unwrap_or_default();
+                let known = known.get(&key).cloned().unwrap_or_default();
+                let seen = amount(BAD_SECTORS, &key);
                 to_disk(&inventory, disk, known, seen)
             })
             .collect();
@@ -316,6 +403,7 @@ impl Storage {
             disks,
             filesystems: inventory.filesystems(),
             pools,
+            degraded_raids: inventory.degraded_raids(),
             preparation: lock(&self.preparation).clone(),
             can_read_health: health::is_available(),
         })
@@ -361,7 +449,7 @@ impl Storage {
                     .reading
                     .as_ref()
                     .map_or(0, findings::bad_sectors);
-                let subject = found.serial.clone().unwrap_or_else(|| disk.clone());
+                let subject = self.lasting_key(&disk)?;
                 let about = format!("{count} bad sectors on {disk}");
                 (BAD_SECTORS, subject, count, is_acknowledged, about)
             }
@@ -377,6 +465,22 @@ impl Storage {
         context.record(&phrase, &outcome);
 
         outcome
+    }
+
+    fn lasting_key(&self, name: &str) -> Result<String, AgentError> {
+        let disks = devices::read(self.scope).map_err(internal)?;
+
+        disks
+            .iter()
+            .find(|disk| disk.name == name)
+            .and_then(|disk| disk.identity(&disks))
+            .filter(|identity| identity.is_lasting)
+            .map(|identity| identity.key)
+            .ok_or_else(|| {
+                AgentError::InvalidInput(format!(
+                    "{name} reports nothing that tells it from other disks, so homepanel cannot remember this."
+                ))
+            })
     }
 
     fn save_acknowledgement(
@@ -461,6 +565,9 @@ impl Storage {
             .into_iter()
             .find(|entry| entry.mount_point == mount_point && mergerfs::is_pool(&entry.kind))
             .ok_or_else(|| no_pool(mount_point))?;
+        if let Some(reason) = mergerfs::member_difference(&entry, &before) {
+            return Err(AgentError::InvalidInput(reason));
+        }
         let changed = edit(&text, &entry, &before);
         let target = PoolTarget {
             fstab: self.fstab.clone(),
@@ -571,28 +678,24 @@ impl Storage {
                 "Another disk is being prepared. Wait until it is done.".to_owned(),
             ));
         }
-        let outcome = self.inventory().and_then(|inventory| {
-            prepare::plan(
-                &inventory,
-                &request.disk,
-                &request.typed_serial,
-                &request.name,
-                request.pool.as_deref(),
-            )
-        });
+        let outcome = self
+            .work
+            .begin("preparing a disk")
+            .and_then(|work| prepare::plan(self, request).map(|plan| (plan, work)));
         let phrase = format!("erase and prepare the disk {}", request.disk);
         if outcome.is_err() {
             context.record(&phrase, &outcome);
         }
-        let plan = outcome?;
+        let (plan, work) = outcome?;
         *preparation = Some(Preparation {
             disk: plan.disk.clone(),
-            serial: plan.serial.clone(),
+            serial: plan.identity.serial.clone(),
             mount_point: plan.mount_point.clone(),
             pool: plan.pool.clone(),
             step: PreparationStep::Check,
             is_finished: false,
             error: None,
+            is_interrupted: false,
         });
         drop(preparation);
 
@@ -608,6 +711,7 @@ impl Storage {
                 database: &storage.database,
             };
             storage.prepare(&context, &plan);
+            drop(work);
         });
 
         Ok(())
@@ -621,11 +725,14 @@ impl Storage {
         };
         let outcome = prepare::run(self, context.actor, plan, |step| {
             update(&|preparation| preparation.step = step);
+            self.begin_step(context, step)
         });
-        context.record(
-            &format!("erase and prepare the disk {} ({})", plan.disk, plan.serial),
-            &outcome,
-        );
+        if let Some(preparation) = lock(&self.preparation).as_ref() {
+            context.record(&phrase_for(preparation), &outcome);
+        }
+        if let Err(error) = progress::clear(&self.database.lock()) {
+            tracing::error!("could not note that the preparation is over: {error}");
+        }
 
         let error = outcome.err().map(explain);
         update(&|preparation| {
@@ -633,6 +740,20 @@ impl Storage {
             preparation.error.clone_from(&error);
         });
         self.publish();
+    }
+
+    /// Saves how far the work is before it goes on, for the case that the agent stops.
+    fn begin_step(&self, context: &Context<'_>, step: PreparationStep) -> Result<(), AgentError> {
+        let Some(preparation) = lock(&self.preparation).clone() else {
+            return Ok(());
+        };
+        progress::save(&self.database.lock(), context.actor, &preparation).map_err(internal)?;
+        if step == PreparationStep::Partition {
+            let phrase = format!("start to {}", phrase_for(&preparation));
+            context.record(&phrase, &Ok::<_, AgentError>(()));
+        }
+
+        Ok(())
     }
 
     /// Dropped as soon as the browser leaves or the session ends.
@@ -646,6 +767,15 @@ impl Storage {
     }
 }
 
+/// Completes "asked to" in the audit log.
+fn phrase_for(preparation: &Preparation) -> String {
+    format!(
+        "erase and prepare the disk {} ({})",
+        preparation.disk, preparation.serial
+    )
+}
+
+/// A disk that did not answer is asked again at every check.
 fn is_idle(known: &Known, activity: Option<u64>) -> bool {
     let is_unchanged = activity.is_some() && known.activity == activity;
     let is_recent = known
@@ -653,7 +783,7 @@ fn is_idle(known: &Known, activity: Option<u64>) -> bool {
         .as_ref()
         .is_some_and(|reading| unix_time() - reading.at < IDLE_READING_AGE);
 
-    is_unchanged && is_recent
+    is_unchanged && is_recent && known.failed_reads == 0
 }
 
 fn to_disk(inventory: &Inventory, disk: &Device, known: Known, seen_sectors: Option<i64>) -> Disk {
@@ -673,6 +803,7 @@ fn to_disk(inventory: &Inventory, disk: &Device, known: Known, seen_sectors: Opt
         health: Health {
             is_asleep: known.is_asleep,
             reading: known.reading,
+            failed_reads: known.failed_reads,
             are_sectors_acknowledged,
         },
     }
