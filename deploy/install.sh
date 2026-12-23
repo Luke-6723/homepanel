@@ -10,6 +10,12 @@ readonly NGINX_SITE=/etc/nginx/sites-available/homepanel
 readonly NGINX_LINK=/etc/nginx/sites-enabled/homepanel
 readonly HEALTH_URL=http://127.0.0.1:9180/api/session
 
+# Newer commits of this driver do not build on the kernel of Ubuntu 24.04.
+readonly DRIVER_REPOSITORY=https://github.com/frankcrawford/it87
+readonly DRIVER_COMMIT=51341bae34c332aa4e989fe12f5a09cbda0b79a9
+readonly DRIVER_VERSION=51341ba.20261125
+readonly DRIVER_SOURCE=/usr/src/it87-$DRIVER_VERSION
+
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly here
 
@@ -18,6 +24,7 @@ hostname=""
 certificate=""
 certificate_key=""
 allowed=()
+fan_driver=""
 
 usage() {
   cat <<'TEXT'
@@ -32,6 +39,10 @@ To also set up an nginx site, which needs nginx to be installed:
   --certificate-key PATH   Key of the certificate.
   --allow NETWORK          Network that may open the panel, for example
                            192.0.2.0/24. Repeat it for more networks.
+
+To control the fan on a mainboard whose ITE chip Ubuntu has no driver for:
+  --fan-driver it87        Build and load a driver that is not part of Ubuntu.
+                           It is built again with every kernel update.
 TEXT
 }
 
@@ -53,6 +64,7 @@ read_options() {
       --certificate) certificate=$2 ;;
       --certificate-key) certificate_key=$2 ;;
       --allow) allowed+=("$2") ;;
+      --fan-driver) fan_driver=$2 ;;
       *) fail "unknown option $1. See --help." ;;
     esac
     shift 2
@@ -82,6 +94,26 @@ check_options() {
   fi
   if wants_nginx; then
     check_nginx_options
+  fi
+  if [[ -n $fan_driver ]]; then
+    check_fan_driver_options
+  fi
+}
+
+driver_is_installed() {
+  command -v dkms >/dev/null || return 1
+  [[ "$(dkms status "it87/$DRIVER_VERSION" -k "$(uname -r)")" == *": installed"* ]]
+}
+
+check_fan_driver_options() {
+  [[ $fan_driver == it87 ]] || fail "--fan-driver only knows it87."
+  if driver_is_installed; then
+    return
+  fi
+
+  [[ ! -d /sys/module/it87 ]] || fail "another it87 driver is already loaded. Leave out --fan-driver."
+  if command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -q enabled; then
+    fail "Secure Boot is on, so the kernel would refuse the fan driver. Leave out --fan-driver."
   fi
 }
 
@@ -227,6 +259,81 @@ install_nginx_site() {
   echo "Reloaded nginx"
 }
 
+# The header packages that follow the installed kernel packages, so that the driver
+# can also be built for the next kernel.
+kernel_header_packages() {
+  echo "linux-headers-$(uname -r)"
+  dpkg-query -W -f='${db:Status-Status} ${Package}\n' 'linux-image-generic*' 2>/dev/null |
+    sed -n 's/^installed linux-image-/linux-headers-/p'
+}
+
+# Fetching by commit makes git check that the source is exactly the expected one.
+download_driver() {
+  local folder=$1
+  git init --quiet "$folder"
+  git -C "$folder" fetch --quiet --depth 1 "$DRIVER_REPOSITORY" "$DRIVER_COMMIT"
+  git -C "$folder" checkout --quiet FETCH_HEAD
+}
+
+put_driver_source() {
+  local folder=$1
+  install -d "$DRIVER_SOURCE"
+  install -m 0644 "$folder/it87.c" "$folder/compat.h" "$folder/Makefile" "$DRIVER_SOURCE"
+  echo "$DRIVER_VERSION" >"$DRIVER_SOURCE/VERSION"
+  cat >"$DRIVER_SOURCE/dkms.conf" <<TEXT
+PACKAGE_NAME="it87"
+PACKAGE_VERSION="$DRIVER_VERSION"
+MAKE[0]="make TARGET=\${kernelver}"
+BUILT_MODULE_NAME[0]="it87"
+DEST_MODULE_LOCATION[0]="/kernel/drivers/hwmon"
+AUTOINSTALL="yes"
+NO_WEAK_MODULES="yes"
+TEXT
+}
+
+remove_driver() {
+  dkms remove "it87/$DRIVER_VERSION" --all >/dev/null 2>&1 || true
+  rm -rf "$DRIVER_SOURCE"
+}
+
+build_driver() {
+  local folder packages
+  mapfile -t packages < <(kernel_header_packages)
+  apt-get update -q
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q dkms git "${packages[@]}"
+
+  folder="$(mktemp -d)"
+  if ! download_driver "$folder"; then
+    rm -rf "$folder"
+    fail "homepanel is running, but the fan driver could not be downloaded."
+  fi
+  put_driver_source "$folder"
+  rm -rf "$folder"
+
+  if ! dkms install "it87/$DRIVER_VERSION" -k "$(uname -r)"; then
+    remove_driver
+    fail "homepanel is running, but the fan driver does not build for this kernel. It was removed again."
+  fi
+  if ! modprobe it87; then
+    remove_driver
+    fail "homepanel is running, but the driver found no fan chip it knows. It was removed again."
+  fi
+}
+
+install_fan_driver() {
+  local rendered
+  if ! driver_is_installed; then
+    build_driver
+  fi
+  modprobe it87 || fail "homepanel is running, but the fan driver does not load."
+
+  rendered="$(mktemp)"
+  echo it87 >"$rendered"
+  put_file "$rendered" /etc/modules-load.d/it87.conf 0644
+  rm -f "$rendered"
+  echo "The fan driver is loaded. The firmware keeps the fan until you turn on a curve."
+}
+
 main() {
   read_options "$@"
   find_binary
@@ -238,6 +345,9 @@ main() {
   check_services
   if wants_nginx; then
     install_nginx_site
+  fi
+  if [[ -n $fan_driver ]]; then
+    install_fan_driver
   fi
   echo "homepanel is running."
 }

@@ -62,6 +62,21 @@ driver for the fan controller on your mainboard. Many boards have one in Ubuntu
 (`sensors-detect` finds it), others need a driver from elsewhere. The page says when no
 fan can be controlled.
 
+For boards with an ITE chip that Ubuntu does not support, such as the IT8655E, the installer
+can add the [it87 driver](https://github.com/frankcrawford/it87):
+
+```sh
+sudo ./install.sh --fan-driver it87
+```
+
+The driver is not part of Ubuntu and runs in the kernel. It loads at every start and is
+built again with every kernel update. If that fails, the firmware keeps the fan. It does not
+work with Secure Boot on.
+
+To remove it, turn the curve off, run
+`sudo rm /etc/modules-load.d/it87.conf && sudo dkms remove it87/51341ba.20261125 --all`,
+and restart the server.
+
 The firmware keeps the fan until you turn the curve on. It gets the fan back when the
 agent stops, crashes or hangs. `sudo homepanel release-fan` does the same by hand. A kernel
 that hangs completely leaves the fan at its last speed.
