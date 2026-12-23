@@ -1,0 +1,45 @@
+.alert-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 24px;
+}
+
+.alert-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.alert-limit {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px 30px;
+}
+
+.alert-limit input {
+  width: 92px;
+}
+
+.alert-history {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.alert-delivery {
+  width: 34%;
+}
+
+.alert-rule .choice input {
+  flex: none;
+}
+
+/* The rules fill the space under the short Discord form. */
+@media (min-width: 1040px) {
+  .alert-forms > :nth-child(2) {
+    grid-row: span 2;
+  }
+}
