@@ -27,5 +27,7 @@ server {
         # homepanel trusts this for sign-in limits, so it must always be set here.
         proxy_set_header X-Real-IP $remote_addr;
         proxy_read_timeout 60s;
+        # Never through files on disk: responses may hold private data, and are small.
+        proxy_max_temp_file_size 0;
     }
 }
