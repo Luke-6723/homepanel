@@ -16,6 +16,8 @@ server {
 
     # Only these networks may open the panel.
 @ALLOW@
+    # The panel adds the address range of remote access here.
+    include /etc/homepanel/nginx/*.conf;
     deny all;
 
     location / {
