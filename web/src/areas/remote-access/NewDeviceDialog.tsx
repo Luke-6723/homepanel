@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogFooter, DialogPanel } from '../../components/ui/dialog';
 import { QrCode } from './QrCode';
 
 /** WireGuard takes the name of the tunnel from the name of the file. */
@@ -23,17 +24,9 @@ function saveFile(contents: string): void {
 
 /** The only place that ever shows a device's private key. */
 export function NewDeviceDialog({ name, config, onClose }: NewDeviceDialogProps): ReactNode {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const headingId = useId();
-
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-
   return (
-    <dialog ref={dialog} aria-labelledby={headingId} onClose={onClose}>
-      <div className="dialog-body">
-        <h2 id={headingId}>Connect {name}</h2>
+    <Dialog title={`Connect ${name}`} onClose={onClose}>
+      <DialogPanel>
         <p>
           Scan this code in the WireGuard app, or save the file and import it there. It is shown
           only once, and anyone who has it can connect as this device.
@@ -43,26 +36,17 @@ export function NewDeviceDialog({ name, config, onClose }: NewDeviceDialogProps)
           <summary>Show the file as text</summary>
           <pre>{config}</pre>
         </details>
-        <div className="row">
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              saveFile(config);
-            }}
-          >
-            Save file
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              dialog.current?.close();
-            }}
-          >
-            Close
-          </button>
-        </div>
-      </div>
-    </dialog>
+      </DialogPanel>
+      <DialogFooter closeName="Done">
+        <Button
+          variant="default"
+          onClick={() => {
+            saveFile(config);
+          }}
+        >
+          Save file
+        </Button>
+      </DialogFooter>
+    </Dialog>
   );
 }

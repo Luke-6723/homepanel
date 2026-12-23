@@ -7,6 +7,7 @@ import { LogsPage } from '../../web/src/areas/logs/LogsPage';
 import { canFollow, readFilter, toQuery } from '../../web/src/areas/logs/filter';
 import { fakeServer, json } from './fakeServer';
 import { FakeStream, fakeStreams, waitForStream } from './fakeStream';
+import { pageStatus } from './pageStatus';
 
 const NOW = 1_700_000_000;
 
@@ -72,7 +73,7 @@ test('the form searches when it is sent and completes the unit name', async () =
   await screen.findByText('message 2');
   expect(messages()).toEqual(['message 2']);
   expect(screen.getByText('Error')).toBeTruthy();
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Log of ssh.service');
+  expect(pageStatus()).toBe('Log of ssh.service');
 });
 
 test('older entries are added below', async () => {

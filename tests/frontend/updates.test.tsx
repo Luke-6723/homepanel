@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 
 import { InstallSoftware } from '../../web/src/areas/updates/InstallSoftware';
 import { UpdatesPage } from '../../web/src/areas/updates/UpdatesPage';
@@ -46,17 +46,6 @@ const overview = {
 };
 
 const nothing = { checked_at: 1000, packages: [], held_back: [], reboot: null };
-
-// jsdom has no modal dialogs.
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function showModal(): void {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function close(): void {
-    this.open = false;
-    this.dispatchEvent(new Event('close'));
-  };
-});
 
 beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeSocket);

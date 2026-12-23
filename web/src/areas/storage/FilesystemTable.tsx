@@ -1,45 +1,52 @@
 import type { ReactNode } from 'react';
 
+import { Card, CardHeader, CardTitle } from '../../components/ui/card';
+import {
+  Table,
+  TableCell,
+  TableHead,
+  TableRow,
+  TableRowHead,
+} from '../../components/ui/table';
 import type { Filesystem } from './api';
 import { SpaceUse } from './SpaceUse';
 
-function placeOf(filesystem: Filesystem): string {
-  if (filesystem.disk === null) {
-    return `${filesystem.kind} on several disks`;
-  }
-
-  return `${filesystem.kind} on ${filesystem.disk}`;
-}
-
 export function FilesystemTable({ filesystems }: { filesystems: Filesystem[] }): ReactNode {
   return (
-    <section className="storage-column" aria-labelledby="filesystems">
-      <h2 id="filesystems">Filesystems</h2>
-      {filesystems.length === 0 && <p>No disk is mounted.</p>}
+    <Card aria-labelledby="filesystems">
+      <CardHeader>
+        <CardTitle id="filesystems">Mounted filesystems</CardTitle>
+      </CardHeader>
+      {filesystems.length === 0 && <p className="px-5 pb-5 text-sm">No disk is mounted.</p>}
       {filesystems.length > 0 && (
-        <table>
+        <Table>
           <caption className="visually-hidden">Mounted filesystems and how full they are</caption>
           <thead>
             <tr>
-              <th scope="col">Mounted at</th>
-              <th scope="col">Use</th>
+              <TableHead>Mounted at</TableHead>
+              <TableHead className="max-sm:hidden">Type</TableHead>
+              <TableHead className="max-sm:hidden">Disk</TableHead>
+              <TableHead className="w-1/2">Use</TableHead>
             </tr>
           </thead>
           <tbody>
             {filesystems.map((filesystem) => (
-              <tr key={filesystem.mount_point}>
-                <th scope="row">
-                  {filesystem.mount_point}
-                  <span className="secondary line">{placeOf(filesystem)}</span>
-                </th>
-                <td>
+              <TableRow key={filesystem.mount_point}>
+                <TableRowHead>{filesystem.mount_point}</TableRowHead>
+                <TableCell className="text-muted-foreground max-sm:hidden">
+                  {filesystem.kind}
+                </TableCell>
+                <TableCell className="text-muted-foreground max-sm:hidden">
+                  {filesystem.disk ?? 'Several disks'}
+                </TableCell>
+                <TableCell>
                   <SpaceUse space={filesystem.space} />
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
-    </section>
+    </Card>
   );
 }

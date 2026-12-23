@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, expect, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { RemoteAccessPage } from '../../web/src/areas/remote-access/RemoteAccessPage';
 import { fakeServer, json, refusal } from './fakeServer';
@@ -36,17 +36,6 @@ const overview = {
   unmanaged: [{ name: 'wg0', is_up: true }],
   setup,
 };
-
-// jsdom has no modal dialogs.
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function showModal(): void {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function close(): void {
-    this.open = false;
-    this.dispatchEvent(new Event('close'));
-  };
-});
 
 test('the first setup sends the chosen address and the free port', async () => {
   const user = userEvent.setup();

@@ -1,10 +1,11 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 
 import { App } from '../../web/src/App';
 import { fakeServer, json, session } from './fakeServer';
+import { pageStatus } from './pageStatus';
 
 /** Stands in for the server's end of every live stream, by path. */
 class FakeSocket {
@@ -55,6 +56,38 @@ const averages = {
   processor_celsius: null,
 };
 
+const disk = {
+  name: 'sda',
+  model: 'Example Disk',
+  serial: null,
+  size: 1000,
+  is_rotational: true,
+  contents: [],
+  refusal: null,
+  health: { is_asleep: false, failed_reads: 0, are_sectors_acknowledged: false, reading: null },
+};
+
+const storage = {
+  disks: [disk],
+  filesystems: [],
+  pools: [],
+  degraded_raids: [],
+  preparation: null,
+  can_read_health: true,
+};
+
+const docker = {
+  engine: 'ready',
+  has_compose: true,
+  stacks_folder: '/srv/stacks',
+  containers: [],
+  images: [],
+  volumes: [],
+  networks: [],
+  stacks: [{ name: 'media', path: null, is_managed: true, file_error: 'The file is broken.' }],
+  jobs: [],
+};
+
 const history = {
   from: 1_700_000_000,
   to: 1_700_003_600,
@@ -95,20 +128,6 @@ async function openOverview(path: string): Promise<void> {
   });
 }
 
-function heading(): string | null {
-  return screen.getByRole('heading', { level: 1 }).textContent;
-}
-
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function showModal(): void {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function close(): void {
-    this.open = false;
-    this.dispatchEvent(new Event('close'));
-  };
-});
-
 beforeEach(() => {
   FakeSocket.open = [];
   vi.stubGlobal('WebSocket', FakeSocket);
@@ -118,13 +137,15 @@ test('problems come before the readings and are counted in the navigation', asyn
   fakeServer({
     'GET /api/session': () => json(session),
     'GET /api/metrics/history?range=day': () => json(history),
+    'GET /api/metrics/history?range=hour': () => json(history),
+    'GET /api/storage': () => json(storage),
   });
   await openOverview('/');
 
   send('/api/metrics/problems/live', [problem]);
   send('/api/metrics/live', live);
 
-  expect(heading()).toBe('1 thing needs attention');
+  expect(pageStatus()).toBe('1 thing needs attention');
   const row = screen.getByText('The processor is too hot');
   const reading = screen.getByText('12%');
   expect(row.compareDocumentPosition(reading)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -136,23 +157,46 @@ test('problems come before the readings and are counted in the navigation', asyn
   expect(screen.getByText('45 °C')).toBeTruthy();
 });
 
+test('disks and Docker stacks are listed with their state', async () => {
+  fakeServer({
+    'GET /api/session': () => json(session),
+    'GET /api/metrics/history?range=day': () => json(history),
+    'GET /api/metrics/history?range=hour': () => json(history),
+    'GET /api/storage': () => json(storage),
+  });
+  await openOverview('/overview');
+
+  send('/api/docker/live', docker);
+
+  const disks = within(await screen.findByRole('region', { name: 'Disks' }));
+  expect(await disks.findByText('Example Disk')).toBeTruthy();
+  expect(disks.getByText('Not read yet')).toBeTruthy();
+  const stacks = within(screen.getByRole('region', { name: 'Docker' }));
+  expect(stacks.getByText('media')).toBeTruthy();
+  expect(stacks.getByText('Needs attention')).toBeTruthy();
+});
+
 test('an empty list says that nothing needs attention', async () => {
   fakeServer({
     'GET /api/session': () => json(session),
     'GET /api/metrics/history?range=day': () => json(history),
+    'GET /api/metrics/history?range=hour': () => json(history),
+    'GET /api/storage': () => json(storage),
   });
   await openOverview('/overview');
-  expect(heading()).toBe('Overview');
+  expect(pageStatus()).toBeNull();
 
   send('/api/metrics/problems/live', []);
 
-  expect(heading()).toBe('Nothing needs attention');
+  expect(pageStatus()).toBe('Nothing needs attention');
 });
 
 test('a lost connection is reported once and takes back the all-clear', async () => {
   fakeServer({
     'GET /api/session': () => json(session),
     'GET /api/metrics/history?range=day': () => json(history),
+    'GET /api/metrics/history?range=hour': () => json(history),
+    'GET /api/storage': () => json(storage),
   });
   await openOverview('/overview');
   send('/api/metrics/problems/live', []);
@@ -163,7 +207,7 @@ test('a lost connection is reported once and takes back the all-clear', async ()
     }
   });
 
-  expect(heading()).toBe('Overview');
+  expect(pageStatus()).toBeNull();
   expect(screen.getAllByText('Disconnected')).toHaveLength(1);
 });
 
@@ -173,6 +217,7 @@ test('history has another range, a gap where readings are missing and a table', 
     'GET /api/session': () => json(session),
     'GET /api/metrics/history?range=day': () => json(history),
     'GET /api/metrics/history?range=hour': () => json({ ...history, points: [], summary: null }),
+    'GET /api/storage': () => json(storage),
   });
   open('/overview');
 

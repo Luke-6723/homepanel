@@ -5,6 +5,7 @@ import { expect, test, vi } from 'vitest';
 
 import { App } from '../../web/src/App';
 import { emptyAudit, fakeServer, json, refusal, session } from './fakeServer';
+import { pageStatus } from './pageStatus';
 
 const signedOut = (): Response => refusal(401, 'session_required', 'Sign in to continue.');
 
@@ -107,7 +108,7 @@ test('activity shows each entry in words and loads older ones', async () => {
   open('/activity');
 
   expect(await screen.findByText('Sign-in failed for an unknown user')).toBeTruthy();
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+  expect(pageStatus()).toBe(
     '1 action failed in the last 24 hours',
   );
   await user.click(screen.getByRole('button', { name: 'Show older' }));

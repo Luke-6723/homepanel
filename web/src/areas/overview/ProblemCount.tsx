@@ -12,7 +12,7 @@ export function ProblemCount(): ReactNode {
   return (
     <>
       {' '}
-      <span className="count">
+      <span className="inline-grid h-5 min-w-5 place-content-center rounded-full bg-destructive px-1.5 text-xs font-semibold text-white">
         <span aria-hidden="true">{data.length}</span>
         <span className="visually-hidden">{countOf(data.length, 'problem', 'problems')}</span>
       </span>

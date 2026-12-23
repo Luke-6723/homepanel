@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Link, NavLink, Route, Routes } from 'react-router';
+import { Link, Route, Routes } from 'react-router';
 
 import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
+import { ViewTabs } from '../../components/ViewTabs';
 import { useLive } from '../../lib/useLive';
 import { NotFoundPage } from '../../pages/NotFoundPage';
 import { InstallSoftware } from '../updates/InstallSoftware';
@@ -19,18 +20,12 @@ import { StackPage } from './StackPage';
 import { StackTable } from './StackTable';
 import { VolumeTable } from './VolumeTable';
 
-function Views(): ReactNode {
-  return (
-    <nav className="docker-views" aria-label="Docker">
-      <NavLink to="/docker" end>
-        Containers
-      </NavLink>
-      <NavLink to="/docker/images">Images</NavLink>
-      <NavLink to="/docker/volumes">Volumes</NavLink>
-      <NavLink to="/docker/networks">Networks</NavLink>
-    </nav>
-  );
-}
+const views = [
+  { to: '/docker', name: 'Containers' },
+  { to: '/docker/images', name: 'Images' },
+  { to: '/docker/volumes', name: 'Volumes' },
+  { to: '/docker/networks', name: 'Networks' },
+];
 
 function Stopped(): ReactNode {
   return (
@@ -57,7 +52,7 @@ function OverviewPages({ overview }: { overview: Overview }): ReactNode {
   return (
     <>
       <PageTitle area="Docker">{titleFor(overview)}</PageTitle>
-      <Views />
+      <ViewTabs label="Docker" views={views} />
       <Routes>
         <Route index element={<StacksAndContainers overview={overview} />} />
         <Route path="images" element={<ImageTable images={overview.images} />} />

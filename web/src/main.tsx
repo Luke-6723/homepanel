@@ -1,7 +1,7 @@
 import '@fontsource-variable/inter/wght.css';
-import '@fontsource-variable/space-grotesk/wght.css';
 import './styles.css';
 
+import { CSPProvider } from '@base-ui/react/csp-provider';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
@@ -17,8 +17,10 @@ if (root === null) {
 startTheme();
 createRoot(root).render(
   <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <CSPProvider disableStyleElements>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </CSPProvider>
   </StrictMode>,
 );

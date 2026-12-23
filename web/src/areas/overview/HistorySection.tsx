@@ -20,7 +20,7 @@ function Charts({ history }: { history: History }): ReactNode {
   }
 
   return (
-    <div className="charts">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-4">
       <HistoryChart
         title="Processor"
         series={[{ reading: 'processor_percent', name: 'In use' }]}
@@ -73,10 +73,10 @@ export function HistorySection(): ReactNode {
   const options = rangesFor(history.data?.retention_days ?? DEFAULT_RETENTION_DAYS);
 
   return (
-    <section className="overview-section" aria-labelledby="history-heading">
-      <div className="section-head">
+    <section className="flex flex-col gap-4" aria-labelledby="history-heading">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="history-heading">History</h2>
-        <label className="period">
+        <label className="flex-row items-center gap-2.5">
           Period
           <select
             value={range}

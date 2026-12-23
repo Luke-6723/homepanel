@@ -2,10 +2,11 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 
 import { DockerPage } from '../../web/src/areas/docker/DockerPage';
 import { fakeServer, json } from './fakeServer';
+import { pageStatus } from './pageStatus';
 
 type Listener = ((event: { data: string }) => void) | null;
 
@@ -92,17 +93,6 @@ function DockerPageAtRoute(): ReactNode {
   );
 }
 
-// jsdom has no modal dialogs.
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function showModal(): void {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function close(): void {
-    this.open = false;
-    this.dispatchEvent(new Event('close'));
-  };
-});
-
 beforeEach(() => {
   FakeSocket.answers = {};
   vi.stubGlobal('WebSocket', FakeSocket);
@@ -112,7 +102,9 @@ test('the page states how many containers run and what can be imported', async (
   fakeServer({});
   open('/docker');
 
-  expect(await screen.findByRole('heading', { name: '1 of 1 container running' })).toBeTruthy();
+  await waitFor(() => {
+    expect(pageStatus()).toBe('1 of 1 container running');
+  });
   const link = screen.getByRole('link', { name: 'Import other' });
   expect(link.getAttribute('href')).toBe('/docker/import-stack?path=%2Fsrv%2Fother%2Fcompose.yaml');
 });

@@ -45,6 +45,7 @@
 .alert-forms ol {
   margin: 8px 0 0;
   padding-left: 20px;
+  list-style: decimal;
 }
 
 .alert-forms summary {

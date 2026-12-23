@@ -6,7 +6,7 @@ import { formatBytes } from '../../lib/format';
 import { prepareDisk } from './api';
 import type { Disk, Overview } from './api';
 import { diskTitle, suggestName } from './describe';
-import { Contents } from './DiskTable';
+import { Contents } from './DiskList';
 
 interface PrepareDialogProps {
   disk: Disk;

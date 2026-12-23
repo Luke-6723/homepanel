@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { ReactNode, SubmitEvent } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogFooter, DialogPanel } from '../../components/ui/dialog';
 import { formatBytes } from '../../lib/format';
 import { locate } from './api';
 import type { Location, Pool } from './api';
@@ -16,7 +18,7 @@ function describeLocation(location: Location): string {
 }
 
 /** Finds the member disk that holds a file. */
-export function FindForm({ pool }: { pool: Pool }): ReactNode {
+export function FindDialog({ pool, onClose }: { pool: Pool; onClose: () => void }): ReactNode {
   const [path, setPath] = useState('');
   const [locations, setLocations] = useState<Location[]>([]);
   const action = useAction(() => undefined);
@@ -30,37 +32,42 @@ export function FindForm({ pool }: { pool: Pool }): ReactNode {
   };
 
   return (
-    <form className="panel" onSubmit={find}>
-      <h3 className="storage-heading">Find a file</h3>
-      <label>
-        File or folder in {pool.mount_point}
-        <input
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          required
-          value={path}
-          onChange={(event) => {
-            setPath(event.target.value);
-          }}
-        />
-      </label>
-      <p className="secondary">Shows which disk holds it. This can wake disks that are asleep.</p>
-      {action.error !== null && <ErrorNotice error={action.error} />}
-      <button type="submit" className="fit" aria-disabled={action.isBusy}>
-        Find
-      </button>
-      <div role="status">
-        {locations.length > 0 && (
-          <ul className="storage-list">
-            {locations.map((location) => (
-              <li key={location.path}>
-                <strong>{location.path}</strong> {describeLocation(location)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </form>
+    <Dialog title="Find a file" onClose={onClose}>
+      <form className="flex min-h-0 flex-col" onSubmit={find}>
+        <DialogPanel>
+          <label>
+            File or folder in {pool.mount_point}
+            <input
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              value={path}
+              onChange={(event) => {
+                setPath(event.target.value);
+              }}
+            />
+          </label>
+          <p className="text-sm text-muted-foreground">Shows which disk holds it. This can wake disks that are asleep.</p>
+          {action.error !== null && <ErrorNotice error={action.error} />}
+          <div role="status">
+            {locations.length > 0 && (
+              <ul className="flex flex-col gap-1 text-sm wrap-anywhere">
+                {locations.map((location) => (
+                  <li key={location.path}>
+                    <strong>{location.path}</strong> {describeLocation(location)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </DialogPanel>
+        <DialogFooter>
+          <Button type="submit" variant="default" aria-disabled={action.isBusy}>
+            Find
+          </Button>
+        </DialogFooter>
+      </form>
+    </Dialog>
   );
 }

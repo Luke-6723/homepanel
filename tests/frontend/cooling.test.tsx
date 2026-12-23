@@ -7,6 +7,7 @@ import { App } from '../../web/src/App';
 import { movePoint, percentAt } from '../../web/src/areas/cooling/curve';
 import { fakeServer, json, refusal, session } from './fakeServer';
 import { fakeStreams, waitForStream } from './fakeStream';
+import { pageStatus } from './pageStatus';
 
 const curve = [
   { celsius: 45, percent: 30 },
@@ -74,7 +75,7 @@ async function open(message: unknown): Promise<void> {
 }
 
 function heading(): string | null {
-  return screen.getByRole('heading', { level: 1 }).textContent;
+  return pageStatus();
 }
 
 beforeEach(() => {

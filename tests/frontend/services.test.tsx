@@ -1,11 +1,12 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { beforeAll, beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test } from 'vitest';
 
 import { ServicesPage } from '../../web/src/areas/services/ServicesPage';
 import { fakeServer, json, refusal } from './fakeServer';
 import { fakeStreams, streamTo } from './fakeStream';
+import { pageStatus } from './pageStatus';
 
 const service = {
   name: 'example.service',
@@ -26,16 +27,6 @@ const units = [
   { ...service, name: 'ssh.socket', kind: 'socket', access: 'ssh' },
   { ...service, name: 'data.mount', kind: 'other', state: 'failed' },
 ];
-
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function showModal() {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function close() {
-    this.open = false;
-    this.dispatchEvent(new Event('close'));
-  };
-});
 
 beforeEach(fakeStreams);
 
@@ -70,7 +61,7 @@ test('the failed filter shows failed units of every type', () => {
   open('/services?failed=1');
 
   expect(shownUnits()).toEqual(['broken.service', 'data.mount']);
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('2 units have failed');
+  expect(pageStatus()).toBe('2 units have failed');
 });
 
 test('an ordinary service changes at once', async () => {

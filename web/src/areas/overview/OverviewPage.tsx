@@ -1,15 +1,23 @@
+import { useCallback } from 'react';
 import type { ReactNode } from 'react';
 
 import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
-import { liveReadingsSchema } from '../../lib/metrics';
+import type { LoadOptions } from '../../lib/api';
+import { fetchHistory, liveReadingsSchema } from '../../lib/metrics';
 import type { Problem } from '../../lib/schemas';
 import { useLive } from '../../lib/useLive';
+import { useResource } from '../../lib/useResource';
 import type { Resource } from '../../lib/useResource';
+import { DockerCard } from './DockerCard';
 import { HistorySection } from './HistorySection';
 import { LiveValues } from './LiveValues';
 import { ProblemList } from './ProblemList';
+import { withoutRepeatedError } from './lostConnection';
+import { StorageCard } from './StorageCard';
 import { useProblems } from './useProblems';
+
+const RECENT_REFRESH_MS = 60_000;
 
 function titleFor({ data, error }: Resource<Problem[]>): string {
   if (data === null || error !== null) {
@@ -25,18 +33,11 @@ function titleFor({ data, error }: Resource<Problem[]>): string {
   return `${String(data.length)} things need attention`;
 }
 
-/** One lost connection stops every part of the page, so it is reported only once. */
-function withoutRepeatedError<T>(resource: Resource<T>, isReported: boolean): Resource<T> {
-  if (isReported && resource.error?.isDisconnected === true) {
-    return { ...resource, error: null };
-  }
-
-  return resource;
-}
-
 export function OverviewPage(): ReactNode {
   const problems = useProblems();
   const live = useLive(liveReadingsSchema, '/metrics/live');
+  const loadRecent = useCallback((options: LoadOptions) => fetchHistory('hour', options), []);
+  const recent = useResource(loadRecent, RECENT_REFRESH_MS);
   const isLossReported = problems.error?.isDisconnected === true;
 
   return (
@@ -47,12 +48,15 @@ export function OverviewPage(): ReactNode {
           {(loaded) => <ProblemList problems={loaded} />}
         </ResourceView>
       </section>
-      <section className="overview-section" aria-labelledby="live-heading">
-        <h2 id="live-heading">Right now</h2>
+      <section aria-label="Right now">
         <ResourceView resource={withoutRepeatedError(live, isLossReported)}>
-          {(readings) => <LiveValues readings={readings} />}
+          {(readings) => <LiveValues readings={readings} recent={recent.data} />}
         </ResourceView>
       </section>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] items-start gap-4">
+        <StorageCard isLossReported={isLossReported} />
+        <DockerCard isLossReported={isLossReported} />
+      </div>
       <HistorySection />
     </>
   );

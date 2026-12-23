@@ -5,6 +5,7 @@ import { expect, test } from 'vitest';
 
 import { AlertsPage } from '../../web/src/areas/alerts/AlertsPage';
 import { fakeServer, json } from './fakeServer';
+import { pageStatus } from './pageStatus';
 
 const nothingSet = {
   rules: {
@@ -83,7 +84,7 @@ test('a webhook can be saved and is then gone from the page', async () => {
   open();
 
   const field = await screen.findByLabelText<HTMLInputElement>('Webhook address');
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Alerts are not set up');
+  expect(pageStatus()).toBe('Alerts are not set up');
   await user.type(field, 'https://discord.com/api/webhooks/1/a{Enter}');
 
   expect(await screen.findByText('Alerts are sent by Discord webhook')).toBeTruthy();

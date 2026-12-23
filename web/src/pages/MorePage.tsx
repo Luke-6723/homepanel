@@ -9,10 +9,13 @@ export function MorePage(): ReactNode {
     <>
       <PageTitle area="More">More</PageTitle>
       <ul className="link-list">
-        {moreAreas.map(({ path, name, Badge }) => (
+        {moreAreas.map(({ path, name, Icon, Badge }) => (
           <li key={path}>
             <Link to={`/${path}`}>
-              {name}
+              <span className="flex items-center gap-3">
+                <Icon className="size-5 text-muted-foreground" />
+                {name}
+              </span>
               {Badge !== undefined && <Badge />}
             </Link>
           </li>

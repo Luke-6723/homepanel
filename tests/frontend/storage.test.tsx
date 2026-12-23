@@ -1,22 +1,13 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, expect, test } from 'vitest';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { expect, test } from 'vitest';
 
 import type { Disk, Overview, Pool, Preparation } from '../../web/src/areas/storage/api';
 import { describeStorage, suggestName, usedShare } from '../../web/src/areas/storage/describe';
 import { StoragePage } from '../../web/src/areas/storage/StoragePage';
 import { fakeServer, json, refusal } from './fakeServer';
-
-// jsdom has no modal dialogs.
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function showModal(): void {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function close(): void {
-    this.open = false;
-    this.dispatchEvent(new Event('close'));
-  };
-});
+import { pageStatus } from './pageStatus';
 
 const space = { size: 1000, used: 400, available: 600 };
 
@@ -89,17 +80,30 @@ const overview: Overview = {
   can_read_health: true,
 };
 
+function open(path = '/storage'): void {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="storage/*" element={<StoragePage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 const done = (): Response => new Response(null, { status: 204 });
 
 test('disks and pools are shown with their state in words', async () => {
+  const user = userEvent.setup();
   fakeServer({ 'GET /api/storage': () => json(overview) });
-  render(<StoragePage />);
+  open('/storage/disks');
 
-  expect(await screen.findByRole('heading', { level: 1, name: '1 pool member is not mounted' })).toBeTruthy();
-  expect(screen.getByText('Healthy')).toBeTruthy();
+  expect(await screen.findByText('Healthy')).toBeTruthy();
+  expect(pageStatus()).toBe('1 pool member is not mounted');
   expect(screen.getByText('41 °C')).toBeTruthy();
   expect(screen.getByText('Asleep')).toBeTruthy();
   expect(screen.getByText('Not read yet')).toBeTruthy();
+
+  await user.click(screen.getByRole('link', { name: 'Pool' }));
   expect(screen.getByText('No redundancy')).toBeTruthy();
   expect(screen.getByText('Not mounted')).toBeTruthy();
 });
@@ -114,7 +118,7 @@ test('only a disk that is not refused can be prepared, with its serial number', 
       return done();
     },
   });
-  render(<StoragePage />);
+  open('/storage/disks');
   await screen.findByText(/Cannot be erased. sda1 is mounted/);
   expect(screen.queryByRole('button', { name: 'Prepare sda' })).toBeNull();
   const prepare = screen.getByRole('button', { name: 'Prepare sdb' });
@@ -143,14 +147,17 @@ test('pool settings send only what changed', async () => {
       return done();
     },
   });
-  render(<StoragePage />);
+  open();
 
-  const minimum = await screen.findByLabelText(/Minimum free space/);
+  await user.click(await screen.findByRole('button', { name: 'Settings' }));
+  const minimum = screen.getByLabelText(/Minimum free space/);
   await user.clear(minimum);
   await user.type(minimum, '1.5');
   await user.click(screen.getByRole('button', { name: 'Save' }));
 
-  expect(await screen.findByText('Saved')).toBeTruthy();
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
   expect(requests).toEqual([
     { pool: '/mnt/pool', change: { minimum_free_bytes: 1.5 * 2 ** 30 } },
   ]);
@@ -162,12 +169,11 @@ test('removing a member says that its files are kept', async () => {
     'GET /api/storage': () => json(overview),
     'POST /api/storage/pool/remove': () => refusal(422, 'invalid_input', 'This is the last one.'),
   });
-  render(<StoragePage />);
+  open();
 
-  const remove = await screen.findByRole('button', { name: 'Remove /mnt/disk1' });
-  expect(remove.textContent).toBe('Remove');
-  await user.click(remove);
-  const dialog = within(screen.getByRole('dialog'));
+  await user.click(await screen.findByRole('button', { name: 'Actions for /mnt/disk1' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Remove from pool' }));
+  const dialog = within(await screen.findByRole('dialog'));
   expect(dialog.getByText(/Nothing is deleted/)).toBeTruthy();
   await user.click(dialog.getByRole('button', { name: 'Remove from pool' }));
 
@@ -190,22 +196,24 @@ test('missing redundancy can be acknowledged and stays visible', async () => {
       return done();
     },
   });
-  render(<StoragePage />);
+  open();
 
-  await user.click(await screen.findByRole('button', { name: /stop listing it/ }));
+  await user.click(await screen.findByRole('button', { name: /Stop listing it/ }));
 
   expect(await screen.findByRole('button', { name: /List it as a problem again/ })).toBeTruthy();
   expect(screen.getByText('No redundancy')).toBeTruthy();
 });
 
 test('a server without pools or disks still has a page', async () => {
+  const user = userEvent.setup();
   fakeServer({
     'GET /api/storage': () =>
       json({ ...overview, disks: [], filesystems: [], pools: [], can_read_health: false }),
   });
-  render(<StoragePage />);
+  open();
 
   expect(await screen.findByText(/no mergerfs pool/)).toBeTruthy();
+  await user.click(screen.getByRole('link', { name: 'Disks 0' }));
   expect(screen.getByText(/no disks that homepanel can see/)).toBeTruthy();
   expect(screen.getByText(/is not installed/)).toBeTruthy();
 });
@@ -241,7 +249,7 @@ test('the title names what is missing before what is worn', () => {
 test('a disk that stopped answering is not called healthy', async () => {
   const silentDisk: Disk = { ...usedDisk, health: { ...usedDisk.health, failed_reads: 1 } };
   fakeServer({ 'GET /api/storage': () => json({ ...overview, disks: [silentDisk] }) });
-  render(<StoragePage />);
+  open('/storage/disks');
 
   expect(await screen.findByText('Did not answer')).toBeTruthy();
   expect(screen.getByText(/Last read/)).toBeTruthy();
@@ -257,12 +265,12 @@ test('a RAID that lacks a disk is not called safe', async () => {
         degraded_raids: [{ name: 'md0', level: 'raid1', missing_disks: 1 }],
       }),
   });
-  render(<StoragePage />);
+  open();
 
   expect(await screen.findByText('RAID not complete')).toBeTruthy();
   expect(screen.getByRole('alert').textContent).toContain('md0 (raid1): 1 missing');
   expect(screen.queryByText(/survives the loss/)).toBeNull();
-  expect(screen.queryByRole('button', { name: /stop listing it/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Stop listing it/ })).toBeNull();
 });
 
 test('a preparation that the agent did not finish is shown as interrupted', async () => {
@@ -277,7 +285,7 @@ test('a preparation that the agent did not finish is shown as interrupted', asyn
     is_interrupted: true,
   };
   fakeServer({ 'GET /api/storage': () => json({ ...overview, preparation }) });
-  render(<StoragePage />);
+  open();
 
   const notice = await screen.findByRole('alert');
   expect(notice.textContent).toContain('Preparing sdb was interrupted');

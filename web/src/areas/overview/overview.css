@@ -1,98 +1,10 @@
-.problems {
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--row-line);
-  list-style: none;
-}
-
-.problems li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--row-line);
-}
-
-.problem-text {
-  flex: 1 1 220px;
-  overflow-wrap: anywhere;
-}
-
-.overview-section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.period {
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-}
-
-.live-values {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px 32px;
-  margin: 0;
-}
-
-.live-value {
-  padding-top: 12px;
-  border-top: 1px solid var(--row-line);
-}
-
-.live-value dt {
-  margin-bottom: 4px;
-  font-weight: 600;
-}
-
-.live-value dd {
-  margin: 0;
-}
-
-.live-value .large {
-  font: 500 30px/1.2 var(--heading-font);
-}
-
-.live-value .usage {
-  margin-top: 8px;
-}
-
-.pair {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 12px;
-}
-
-.pair strong {
-  font-variant-numeric: tabular-nums;
-}
-
-.charts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-  gap: 28px 32px;
-}
-
 .chart {
   margin: 0;
 }
 
 .chart h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -172,6 +84,10 @@
   stroke-width: 1px;
 }
 
+.chart .area-first {
+  fill: color-mix(in srgb, var(--usage) 12%, transparent);
+}
+
 .chart .line-first {
   stroke: var(--usage);
   stroke-width: 2px;
@@ -185,6 +101,7 @@
 }
 
 .line-key {
+  display: inline;
   width: 24px;
   height: 8px;
   margin-right: 6px;
@@ -210,19 +127,7 @@
 }
 
 @media (max-width: 760px) {
-  .live-values {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
-  }
-
-  .bottom-bar a:has(.count) {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-  }
-
-  .problems li {
-    align-items: flex-start;
+  .plot {
+    grid-template-columns: 64px minmax(0, 1fr);
   }
 }

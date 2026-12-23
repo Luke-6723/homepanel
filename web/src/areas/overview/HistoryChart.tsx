@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
 
 import type { History, HistoryPoint, Reading } from '../../lib/metrics';
+import { drawArea, drawLine, HEIGHT, toX, WIDTH } from './drawing';
 import { formatPointTime, roundUp } from './readings';
 
 export interface Series {
@@ -19,8 +20,6 @@ interface HistoryChartProps {
   top?: number;
 }
 
-const WIDTH = 1000;
-const HEIGHT = 100;
 const lineClasses = ['line-first', 'line-second'];
 
 function findTop(history: History, series: Series[], fixedTop?: number): number {
@@ -28,32 +27,6 @@ function findTop(history: History, series: Series[], fixedTop?: number): number 
   const highest = Math.max(...values, fixedTop ?? 1);
 
   return roundUp(highest);
-}
-
-function toX(at: number, history: History): number {
-  return ((at - history.from) / (history.to - history.from)) * WIDTH;
-}
-
-/** Leaves a gap where readings are missing, for example while the server was off. */
-function drawLine(history: History, reading: Reading, top: number): string {
-  let previousAt = -Infinity;
-  let path = '';
-  for (const point of history.points) {
-    const value = point[reading];
-    if (value === null) {
-      continue;
-    }
-    const x = toX(point.at, history).toFixed(1);
-    const y = (HEIGHT - (value / top) * HEIGHT).toFixed(1);
-    if (point.at - previousAt > history.seconds_per_point) {
-      path += `M${x} ${y}h0`;
-    } else {
-      path += `L${x} ${y}`;
-    }
-    previousAt = point.at;
-  }
-
-  return path;
 }
 
 function nearestPoint(event: PointerEvent, history: History): HistoryPoint | null {
@@ -122,7 +95,7 @@ export function HistoryChart(props: HistoryChartProps): ReactNode {
   const { summary, seconds_per_point: secondsPerPoint } = history;
 
   return (
-    <figure className="chart">
+    <figure className="chart rounded-2xl border bg-card p-5 shadow-sm/5">
       <figcaption>
         <h3>{title}</h3>
         <ul>
@@ -154,6 +127,9 @@ export function HistoryChart(props: HistoryChartProps): ReactNode {
         >
           <path className="grid-line" d={`M0 0H${String(WIDTH)}M0 50H${String(WIDTH)}`} />
           <path className="grid-line" d={`M0 ${String(HEIGHT)}H${String(WIDTH)}`} />
+          {series.slice(0, 1).map(({ reading }) => (
+            <path key={reading} className="area-first" d={drawArea(history, reading, top)} />
+          ))}
           {series.map(({ reading }, index) => (
             <path
               key={reading}

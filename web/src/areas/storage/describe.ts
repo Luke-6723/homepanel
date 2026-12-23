@@ -20,11 +20,15 @@ const policyNames: Record<string, string> = {
   msppfrd: 'Keep folders together if possible: at random by free space',
 };
 
+export function policyName(policy: string): string {
+  return policyNames[policy] ?? `Set outside homepanel: ${policy}`;
+}
+
 /** The choices with their names. A value set by hand that is not among them is added. */
 export function policyChoices(current: string): [string, string][] {
   const choices = Object.entries(policyNames);
   if (policyNames[current] === undefined) {
-    choices.push([current, `Set outside homepanel: ${current}`]);
+    choices.push([current, policyName(current)]);
   }
 
   return choices;
