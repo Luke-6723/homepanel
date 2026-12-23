@@ -81,6 +81,7 @@ struct FakeService {
     failing_step: Option<ChangeStep>,
     stays_broken: bool,
     outside_edit: Option<(ChangeStep, &'static str)>,
+    mode: Option<u32>,
     candidate: RefCell<String>,
     loaded: RefCell<Option<String>>,
 }
@@ -92,6 +93,7 @@ impl FakeService {
             failing_step,
             stays_broken: false,
             outside_edit: None,
+            mode: None,
             candidate: RefCell::default(),
             loaded: RefCell::default(),
         }
@@ -126,6 +128,10 @@ impl ConfigTarget for FakeService {
 
     fn check_health(&self) -> Result<(), String> {
         self.run(ChangeStep::HealthCheck)
+    }
+
+    fn mode(&self) -> Option<u32> {
+        self.mode
     }
 }
 
@@ -356,4 +362,31 @@ fn a_change_that_cannot_be_recorded_is_reported() {
 
     assert!(matches!(error, AgentError::NotRecorded { .. }));
     assert_eq!(fs::read_to_string(&path).unwrap(), "new\n");
+}
+
+#[test]
+fn a_file_with_secrets_can_get_stricter_permissions() {
+    let fixture = Fixture::new();
+    let path = fixture.file("old\n");
+    fs::set_permissions(&path, Permissions::from_mode(0o644)).unwrap();
+    let mut service = FakeService::new(&path, None);
+    service.mode = Some(0o600);
+    let snapshot = FileSnapshot::read(&path).unwrap();
+
+    fixture.write(&snapshot, "new\n", &service).unwrap();
+
+    assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o600);
+}
+
+#[test]
+fn a_change_made_since_the_browser_read_the_file_stops_the_write() {
+    let fixture = Fixture::new();
+    let path = fixture.file("theirs\n");
+    let service = FakeService::new(&path, None);
+    let snapshot = FileSnapshot::seen_by_browser(path.clone(), Some(b"old\n".to_vec()));
+
+    let error = fixture.write(&snapshot, "new\n", &service).unwrap_err();
+
+    assert!(matches!(error, AgentError::ChangedOutside { .. }));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "theirs\n");
 }
