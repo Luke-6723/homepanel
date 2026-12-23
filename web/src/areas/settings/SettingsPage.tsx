@@ -6,6 +6,7 @@ import { fetchSettings } from '../../lib/api';
 import { useResource } from '../../lib/useResource';
 import { ActiveSessions } from './ActiveSessions';
 import { IdleTimeForm } from './IdleTimeForm';
+import { RetentionForm } from './RetentionForm';
 import { ThemeForm } from './ThemeForm';
 
 export function SettingsPage(): ReactNode {
@@ -19,6 +20,7 @@ export function SettingsPage(): ReactNode {
           <div className="forms">
             <ThemeForm savedTheme={loaded.theme} />
             <IdleTimeForm savedHours={loaded.session_idle_hours} />
+            <RetentionForm />
           </div>
         )}
       </ResourceView>

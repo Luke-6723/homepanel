@@ -1,0 +1,228 @@
+.problems {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--row-line);
+  list-style: none;
+}
+
+.problems li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--row-line);
+}
+
+.problem-text {
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}
+
+.overview-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.period {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.live-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px 32px;
+  margin: 0;
+}
+
+.live-value {
+  padding-top: 12px;
+  border-top: 1px solid var(--row-line);
+}
+
+.live-value dt {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.live-value dd {
+  margin: 0;
+}
+
+.live-value .large {
+  font: 500 30px/1.2 var(--heading-font);
+}
+
+.live-value .usage {
+  margin-top: 8px;
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
+.pair strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 28px 32px;
+}
+
+.chart {
+  margin: 0;
+}
+
+.chart h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.chart figcaption ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 2px 0 10px;
+  padding: 0;
+  color: var(--secondary);
+  font-size: 14px;
+  list-style: none;
+}
+
+.chart li:only-child span {
+  text-transform: capitalize;
+}
+
+.chart figcaption strong {
+  white-space: nowrap;
+}
+
+.chart figcaption strong,
+.times strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.plot {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 6px 8px;
+}
+
+.scale,
+.times {
+  display: flex;
+  justify-content: space-between;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.scale {
+  flex-direction: column;
+  margin: -8px 0;
+  text-align: right;
+}
+
+.plot svg {
+  width: 100%;
+  height: 120px;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+.times {
+  grid-column: 2;
+  gap: 12px;
+  min-height: 16px;
+}
+
+.chart path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart .grid-line {
+  stroke: var(--row-line);
+  stroke-width: 1px;
+}
+
+.chart .crosshair {
+  stroke: var(--control-border);
+  stroke-width: 1px;
+}
+
+.chart .line-first {
+  stroke: var(--usage);
+  stroke-width: 2px;
+}
+
+.chart .line-second {
+  stroke: var(--text);
+  stroke-dasharray: 5 4;
+  stroke-linecap: butt;
+  stroke-width: 2px;
+}
+
+.line-key {
+  width: 24px;
+  height: 8px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.chart summary {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: var(--control-height);
+  color: var(--link);
+  cursor: pointer;
+}
+
+.chart summary::before {
+  width: 18px;
+  content: '+' / '';
+}
+
+.chart details[open] summary::before {
+  content: '-' / '';
+}
+
+@media (max-width: 760px) {
+  .live-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .bottom-bar a:has(.count) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .problems li {
+    align-items: flex-start;
+  }
+}

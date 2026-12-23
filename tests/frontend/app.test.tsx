@@ -147,6 +147,7 @@ test('settings change the theme and the idle time', async () => {
   fakeServer({
     'GET /api/session': () => json(session),
     'GET /api/settings': () => json(settings),
+    'GET /api/metrics/retention': () => json({ days: 30 }),
     'GET /api/sessions': () => json([activeSession(1, '192.0.2.1', true)]),
     'PATCH /api/settings': (body) => {
       changes.push(body);
@@ -170,6 +171,7 @@ test('a theme that cannot be saved is put back', async () => {
   fakeServer({
     'GET /api/session': () => json(session),
     'GET /api/settings': () => json({ session_idle_hours: 12, theme: 'dark' }),
+    'GET /api/metrics/retention': () => json({ days: 30 }),
     'GET /api/sessions': () => json([]),
     'PATCH /api/settings': () => refusal(500, 'internal', 'Something went wrong.'),
   });
@@ -188,6 +190,7 @@ test('quick theme choices are saved in order and the last one wins', async () =>
   fakeServer({
     'GET /api/session': () => json(session),
     'GET /api/settings': () => json({ session_idle_hours: 12, theme: 'dark' }),
+    'GET /api/metrics/retention': () => json({ days: 30 }),
     'GET /api/sessions': () => json([]),
     'PATCH /api/settings': (body) => {
       saves.push(body);
@@ -221,6 +224,7 @@ test('another session can be ended from settings', async () => {
   const calls = fakeServer({
     'GET /api/session': () => json(session),
     'GET /api/settings': () => json({ session_idle_hours: 12, theme: 'dark' }),
+    'GET /api/metrics/retention': () => json({ days: 30 }),
     'GET /api/sessions': () => json(sessions),
     'DELETE /api/sessions/2': () => {
       sessions.pop();
