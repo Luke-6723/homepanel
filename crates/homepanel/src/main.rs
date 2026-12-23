@@ -2,7 +2,7 @@ use std::{env, error::Error, process::ExitCode};
 
 use tracing_subscriber::EnvFilter;
 
-const USAGE: &str = "Usage: homepanel agent | web | --version";
+const USAGE: &str = "Usage: homepanel agent | web | release-fan | --version";
 
 type RunResult = Result<(), Box<dyn Error>>;
 
@@ -11,6 +11,7 @@ fn main() -> ExitCode {
     let result = match argument.as_str() {
         "agent" => run_agent(),
         "web" => run_web(),
+        "release-fan" => release_fan(),
         "--version" => {
             println!("homepanel {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
@@ -32,6 +33,13 @@ fn main() -> ExitCode {
 async fn run_agent() -> RunResult {
     start_logging();
     homepanel_agent::run().await?;
+
+    Ok(())
+}
+
+fn release_fan() -> RunResult {
+    start_logging();
+    homepanel_agent::release_fan()?;
 
     Ok(())
 }

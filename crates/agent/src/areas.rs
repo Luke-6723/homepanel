@@ -1,6 +1,7 @@
 //! One module per area of the panel. This file only connects them.
 
 pub mod alerts;
+pub mod cooling;
 pub mod docker;
 pub mod logs;
 pub mod metrics;
@@ -40,6 +41,8 @@ pub struct Dependencies {
     pub alert_endpoints: alerts::Endpoints,
     pub work: WorkBoard,
     pub docker_tools: docker::Tools,
+    /// Where the cooling area finds the sensors and fans.
+    pub sources: metrics::readings::Sources,
     /// Readable by root only. An area keeps its files in a folder of its own here.
     pub state_directory: PathBuf,
 }
@@ -54,6 +57,7 @@ impl Dependencies {
             alert_endpoints: alerts::Endpoints::default(),
             work: WorkBoard::default(),
             docker_tools: docker::Tools::default(),
+            sources: metrics::readings::Sources::default(),
             state_directory: state_directory.to_owned(),
             database,
         }
@@ -122,6 +126,7 @@ pub struct Areas {
     logs: Arc<logs::Logs>,
     terminal: Arc<terminal::Terminal>,
     storage: Arc<storage::Storage>,
+    cooling: Arc<cooling::Cooling>,
     docker: Arc<docker::Docker>,
     shares: Arc<shares::Shares>,
     updates: Arc<updates::Updates>,
@@ -137,6 +142,7 @@ impl Areas {
             logs: Arc::new(logs::Logs::new(&dependencies)),
             terminal: Arc::new(terminal::Terminal::new(&dependencies)),
             storage: Arc::new(storage::Storage::new(&dependencies)),
+            cooling: Arc::new(cooling::Cooling::new(&dependencies)),
             docker: Arc::new(docker::Docker::new(&dependencies)),
             shares: Arc::new(shares::Shares::new(&dependencies)),
             updates: Arc::new(updates::Updates::new(&dependencies)),
@@ -152,6 +158,7 @@ impl Areas {
         self.logs.start();
         self.terminal.start();
         self.storage.start();
+        self.cooling.start();
         self.docker.start();
         self.shares.start();
         self.updates.start();
@@ -191,6 +198,10 @@ impl Areas {
                 .storage
                 .handle(context, request)
                 .map(AreaResponse::Storage),
+            AreaRequest::Cooling(request) => self
+                .cooling
+                .handle(context, request)
+                .map(AreaResponse::Cooling),
             AreaRequest::Docker(request) => self
                 .docker
                 .handle(context, request)
@@ -235,6 +246,9 @@ impl Areas {
             }
             AreaStreamRequest::Storage(request) => {
                 self.storage.stream(username, request, channel).await
+            }
+            AreaStreamRequest::Cooling(request) => {
+                self.cooling.stream(username, request, channel).await
             }
             AreaStreamRequest::Docker(request) => {
                 self.docker.stream(username, request, channel).await

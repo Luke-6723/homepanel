@@ -10,6 +10,7 @@ const modules = import.meta.glob<AreaModule>('./*/index.ts', { eager: true });
 const order = [
   'overview',
   'storage',
+  'cooling',
   'docker',
   'shares',
   'services',

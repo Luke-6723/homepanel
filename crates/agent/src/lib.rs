@@ -28,7 +28,7 @@ use nix::unistd::User;
 
 use crate::{
     accounts::LinuxAccounts,
-    areas::{Areas, Dependencies},
+    areas::{Areas, Dependencies, cooling, cooling::hardware::FanError},
     database::Database,
     service::Service,
 };
@@ -37,6 +37,8 @@ use crate::{
 /// beside it.
 const STATE_DIRECTORY: (&str, &str) = ("HOMEPANEL_STATE", "/var/lib/homepanel");
 const SOCKET: (&str, &str) = ("HOMEPANEL_SOCKET", homepanel_protocol::SOCKET_PATH);
+/// A test copy can use a folder that stands in for the kernel's `/sys`.
+const SYS: (&str, &str) = ("HOMEPANEL_SYS", "/sys");
 const WEB_USER: (&str, &str) = ("HOMEPANEL_WEB_USER", "homepanel");
 
 #[derive(Debug, thiserror::Error)]
@@ -66,7 +68,9 @@ pub async fn run() -> Result<(), StartError> {
         .ok_or(StartError::NoWebUser(web_user_name))?;
 
     let database = Arc::new(Database::open(&state_directory.join("homepanel.db"))?);
-    let areas = Areas::new(Dependencies::new(Arc::clone(&database), &state_directory));
+    let mut dependencies = Dependencies::new(Arc::clone(&database), &state_directory);
+    dependencies.sources.sys = PathBuf::from(from_environment(SYS));
+    let areas = Areas::new(dependencies);
     let service = Arc::new(Service::new(database, Box::new(LinuxAccounts), areas));
     let listener =
         socket::listen(Path::new(&socket_path), web_user.uid).map_err(StartError::Socket)?;
@@ -77,6 +81,18 @@ pub async fn run() -> Result<(), StartError> {
     tokio::select! {
         () = socket::serve(listener, service, web_user.uid) => {}
         result = stop_requested() => result.map_err(StartError::Socket)?,
+    }
+
+    Ok(())
+}
+
+/// The service manager runs this whenever the agent has ended, also after a crash.
+pub fn release_fan() -> Result<(), FanError> {
+    let state_directory = PathBuf::from(from_environment(STATE_DIRECTORY));
+    let sys = PathBuf::from(from_environment(SYS));
+
+    if cooling::release(&sys, &state_directory)? {
+        tracing::info!("the firmware controls the processor fan again");
     }
 
     Ok(())

@@ -9,6 +9,11 @@ RestartSec=2
 # A file change that is under way is finished before the agent stops.
 KillMode=mixed
 TimeoutStopSec=90
+# The fan loop reports to systemd. If it hangs or the agent ends in any way, the
+# mainboard's firmware gets the processor fan back.
+WatchdogSec=15
+TimeoutAbortSec=5
+ExecStopPost=/usr/local/bin/homepanel release-fan
 UMask=0077
 RuntimeDirectory=homepanel
 RuntimeDirectoryMode=0755
@@ -21,6 +26,8 @@ PrivateTmp=yes
 ProtectClock=yes
 ProtectKernelModules=yes
 ProtectKernelTunables=yes
+# Fans of the mainboard are here. Graphics cards are not.
+ReadWritePaths=-/sys/devices/platform
 ProtectControlGroups=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes

@@ -1,6 +1,7 @@
 //! One module per area of the panel. This file only connects them.
 
 mod alerts;
+mod cooling;
 mod docker;
 mod logs;
 mod metrics;
@@ -22,6 +23,7 @@ pub fn routes() -> Router<AppState> {
         .nest("/logs", logs::routes())
         .nest("/terminal", terminal::routes())
         .nest("/storage", storage::routes())
+        .nest("/cooling", cooling::routes())
         .nest("/docker", docker::routes())
         .nest("/shares", shares::routes())
         .nest("/updates", updates::routes())

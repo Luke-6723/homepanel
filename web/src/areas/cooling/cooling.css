@@ -1,0 +1,96 @@
+.cooling-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.timeline h3 {
+  margin: 12px 0 14px;
+}
+
+.timeline .timeline-times {
+  margin: 10px 0 0 84px;
+}
+
+.chart .line-reading {
+  stroke: var(--secondary);
+  stroke-width: 1px;
+}
+
+.curve-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 24px 36px;
+  align-items: start;
+}
+
+.curve-plot {
+  grid-template-columns: 44px minmax(0, 1fr);
+  padding-top: 8px;
+}
+
+.curve-plot svg {
+  height: 300px;
+}
+
+.curve-grid {
+  stroke: var(--row-line);
+}
+
+.curve-own {
+  stroke: var(--usage);
+  stroke-linecap: round;
+  stroke-width: 3px;
+}
+
+.curve-firmware {
+  stroke: var(--text);
+  stroke-dasharray: 5 4;
+  stroke-width: 2px;
+}
+
+.curve-now {
+  stroke: var(--control-border);
+}
+
+.curve-now-point {
+  fill: var(--text);
+}
+
+.curve-point {
+  fill: var(--usage);
+  stroke: var(--page);
+  stroke-width: 3px;
+}
+
+.curve-handle {
+  cursor: grab;
+  fill: transparent;
+  touch-action: none;
+}
+
+.unit-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.unit-field input {
+  width: 84px;
+}
+
+.fan-choice {
+  max-width: 320px;
+}
+
+@media (max-width: 960px) {
+  .curve-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .curve-plot svg {
+    height: 240px;
+  }
+}

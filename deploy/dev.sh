@@ -28,7 +28,11 @@ stop
 sandbox=()
 while read -r property; do
   sandbox+=(--property="$property")
-done < <(grep -E '^(UMask|Restrict|Private|Protect|Lock|Memory|SystemCall)' deploy/homepanel-agent.service)
+done < <(grep -E '^(UMask|Restrict|Private|Protect|ReadWrite|Lock|Memory|SystemCall|Watchdog|TimeoutAbort)' deploy/homepanel-agent.service)
+sandbox+=(--property=ExecStopPost="$PWD/target/debug/homepanel release-fan")
+if [[ -n ${HOMEPANEL_SYS:-} ]]; then
+  sandbox+=(--setenv=HOMEPANEL_SYS="$HOMEPANEL_SYS")
+fi
 sudo systemd-run --quiet --collect --unit="$agent" "${sandbox[@]}" \
   --setenv=HOMEPANEL_STATE="$state" --setenv=HOMEPANEL_SOCKET="$socket" \
   --setenv=HOMEPANEL_WEB_USER="$(id -un)" "$PWD/target/debug/homepanel" agent

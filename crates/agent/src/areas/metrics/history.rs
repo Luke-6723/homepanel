@@ -27,7 +27,7 @@ const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
 /// The length of a range and of each of its points, in seconds.
-fn dimensions(range: HistoryRange) -> (i64, i64) {
+pub fn dimensions(range: HistoryRange) -> (i64, i64) {
     match range {
         HistoryRange::Hour => (HOUR, MINUTE),
         HistoryRange::Day => (DAY, 5 * MINUTE),
@@ -43,7 +43,7 @@ pub fn retention_days(connection: &Connection) -> Result<u32, DatabaseError> {
     Ok(stored.unwrap_or(DEFAULT_RETENTION_DAYS))
 }
 
-fn cutoff(days: u32, now: i64) -> i64 {
+pub fn cutoff(days: u32, now: i64) -> i64 {
     now - i64::from(days) * DAY
 }
 

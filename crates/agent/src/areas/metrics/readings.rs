@@ -248,6 +248,15 @@ pub fn processor_celsius(temperatures: &[Temperature]) -> Option<f64> {
         .map(|temperature| temperature.celsius)
 }
 
+/// Reads the processor's sensors only, for work that cannot wait for the others.
+pub fn read_processor_celsius(sources: &Sources) -> Option<f64> {
+    sensors(sources)
+        .into_iter()
+        .filter(|(part, _)| *part == Part::Processor)
+        .filter_map(|(_, folder)| highest_input(&folder))
+        .reduce(f64::max)
+}
+
 fn sensors(sources: &Sources) -> Vec<(Part, PathBuf)> {
     let Ok(folders) = fs::read_dir(sources.sys.join("class/hwmon")) else {
         return Vec::new();

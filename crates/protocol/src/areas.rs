@@ -1,6 +1,7 @@
 //! One module per area of the panel, so that each owns its own messages.
 
 pub mod alerts;
+pub mod cooling;
 pub mod docker;
 pub mod logs;
 pub mod metrics;
@@ -21,6 +22,7 @@ pub enum AreaRequest {
     Logs(logs::Request),
     Terminal(terminal::Request),
     Storage(storage::Request),
+    Cooling(cooling::Request),
     Docker(docker::Request),
     Shares(shares::Request),
     Updates(updates::Request),
@@ -36,6 +38,7 @@ pub enum AreaResponse {
     Logs(logs::Response),
     Terminal(terminal::Response),
     Storage(storage::Response),
+    Cooling(cooling::Response),
     Docker(docker::Response),
     Shares(shares::Response),
     Updates(updates::Response),
@@ -51,6 +54,7 @@ pub enum AreaStreamRequest {
     Logs(logs::StreamRequest),
     Terminal(terminal::StreamRequest),
     Storage(storage::StreamRequest),
+    Cooling(cooling::StreamRequest),
     Docker(docker::StreamRequest),
     Shares(shares::StreamRequest),
     Updates(updates::StreamRequest),
