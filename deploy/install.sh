@@ -3,7 +3,8 @@
 # are left alone, and a file that is replaced is copied to the backup folder first.
 set -euo pipefail
 
-readonly BACKUP_DIR="/var/backups/homepanel/$(date +%Y%m%d-%H%M%S)-$$"
+BACKUP_DIR="/var/backups/homepanel/$(date +%Y%m%d-%H%M%S)-$$"
+readonly BACKUP_DIR
 readonly WEB_ENV=/etc/homepanel/web.env
 readonly NGINX_SITE=/etc/nginx/sites-available/homepanel
 readonly NGINX_LINK=/etc/nginx/sites-enabled/homepanel
@@ -103,6 +104,7 @@ check_nginx_options() {
 put_file() {
   local source=$1 target=$2 mode=$3
   if [[ -f $target ]] && cmp -s "$source" "$target"; then
+    chown root:root "$target"
     chmod "$mode" "$target"
     return
   fi
@@ -185,18 +187,32 @@ render_nginx_site() {
   printf '%s\n' "$site"
 }
 
-# Puts back the site from before this run, so that a bad site never stays in place.
+# Usage: undo_nginx_site HAD_SITE HAD_LINK. Undoes only what this run changed: a
+# site that was already right has no backup and stays.
 undo_nginx_site() {
+  local had_site=$1 had_link=$2
+  if [[ $had_link == no ]]; then
+    rm -f "$NGINX_LINK"
+  fi
+  if [[ $had_site == no ]]; then
+    rm -f "$NGINX_SITE"
+  fi
   if [[ -e $BACKUP_DIR$NGINX_SITE ]]; then
     cp -a "$BACKUP_DIR$NGINX_SITE" "$NGINX_SITE"
-    return
   fi
-
-  rm -f "$NGINX_LINK" "$NGINX_SITE"
 }
 
 install_nginx_site() {
-  local rendered
+  local rendered had_site=no had_link=no
+  if [[ -e $NGINX_SITE ]]; then
+    had_site=yes
+  fi
+  if [[ -L $NGINX_LINK ]]; then
+    had_link=yes
+  elif [[ -e $NGINX_LINK ]]; then
+    fail "$NGINX_LINK is a file, not a link. Move it away and run this again."
+  fi
+
   rendered="$(mktemp)"
   render_nginx_site >"$rendered"
   put_file "$rendered" "$NGINX_SITE" 0644
@@ -204,8 +220,8 @@ install_nginx_site() {
   ln -sfn "$NGINX_SITE" "$NGINX_LINK"
 
   if ! nginx -t; then
-    undo_nginx_site
-    fail "nginx refused the site, so it was taken out again. nginx was not reloaded."
+    undo_nginx_site "$had_site" "$had_link"
+    fail "nginx refused its configuration, so the changes to the site were undone. nginx was not reloaded."
   fi
   systemctl reload nginx
   echo "Reloaded nginx"
