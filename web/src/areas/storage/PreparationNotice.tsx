@@ -12,8 +12,8 @@ const steps: Record<Preparation['step'], string> = {
 
 const failures: Record<Preparation['step'], string> = {
   check: 'The disk was not erased.',
-  partition: 'The disk could not be partitioned. What was on it may be lost.',
-  format: 'The filesystem could not be made. What was on the disk is lost.',
+  partition: 'What was on the disk may be lost.',
+  format: 'What was on the disk is lost.',
   mount: 'The disk is formatted, but could not be mounted.',
   add_to_pool: 'The disk is formatted and mounted, but could not be added to the pool.',
 };

@@ -6,7 +6,7 @@ import { Time } from '../../components/Time';
 import { formatBytes } from '../../lib/format';
 import { acknowledge, checkDisks } from './api';
 import type { Disk, Overview, Reading } from './api';
-import { badSectors, diskTitle, healthState } from './describe';
+import { diskTitle, healthState } from './describe';
 import type { HealthState } from './describe';
 import { PrepareDialog } from './PrepareDialog';
 import { useAction } from './useAction';
@@ -57,7 +57,7 @@ function SectorReminder({ disk, onChanged }: { disk: Disk; onChanged: () => void
   const action = useAction(onChanged);
   const noteId = useId();
   const { reading, are_sectors_acknowledged: isAcknowledged } = disk.health;
-  if (reading === null || badSectors(reading) === 0) {
+  if (reading === null || healthState(disk) !== 'bad_sectors') {
     return null;
   }
 
