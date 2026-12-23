@@ -16,7 +16,7 @@ use homepanel_protocol::{
 use tokio::sync::watch;
 
 use super::job_records::{InterruptedJob, JobRecords};
-use crate::{audit::Actor, service::unix_time};
+use crate::{audit::Actor, command::NOTIFY_SOCKET, service::unix_time};
 
 const MAX_OUTPUT_BYTES: usize = 64 * 1024;
 const MAX_FINISHED: usize = 20;
@@ -183,6 +183,7 @@ impl JobOutput {
         let describe = |error: std::io::Error| format!("{}: {error}", program.display());
         let (reader, writer) = std::io::pipe().map_err(describe)?;
         let mut command = Command::new("timeout");
+        command.env_remove(NOTIFY_SOCKET);
         command
             .arg("--kill-after=30s")
             .arg(TIME_LIMIT)

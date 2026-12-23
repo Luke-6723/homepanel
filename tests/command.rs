@@ -38,3 +38,30 @@ fn input_reaches_the_program_and_then_ends() {
     let error = command::run_with_input("cat", &[], &[b'a'; 5000], LIMIT).unwrap_err();
     assert!(error.contains("too long"), "{error}");
 }
+
+#[test]
+fn a_program_cannot_report_to_the_service_manager_as_the_agent() {
+    let test = std::env::current_exe().unwrap();
+    let arguments = [
+        "--exact",
+        "prints_the_notify_socket",
+        "--ignored",
+        "--nocapture",
+    ];
+    let output = std::process::Command::new(test)
+        .args(arguments)
+        .env("NOTIFY_SOCKET", "/run/example")
+        .output()
+        .unwrap();
+
+    let printed = String::from_utf8(output.stdout).unwrap();
+    assert!(printed.contains("[unset]"), "{printed}");
+}
+
+#[test]
+#[ignore = "run by the test above, with the variable set"]
+fn prints_the_notify_socket() {
+    let script = "echo \"[${NOTIFY_SOCKET-unset}]\"";
+
+    print!("{}", command::run("sh", &["-c", script], LIMIT).unwrap());
+}

@@ -14,7 +14,7 @@ use tokio::{
 };
 
 use super::entry::{self, ParsedEntry};
-use crate::areas::services::change::is_unit_name;
+use crate::{areas::services::change::is_unit_name, command::NOTIFY_SOCKET};
 
 const PAGE_SIZE: usize = 200;
 /// Keeps an answer well below the largest message the agent may send.
@@ -240,6 +240,7 @@ struct Journal {
 impl Journal {
     fn start(arguments: &[String]) -> Result<Self, AgentError> {
         let mut child = Command::new("journalctl")
+            .env_remove(NOTIFY_SOCKET)
             .args(arguments)
             .env("LC_ALL", "C.UTF-8")
             .stdin(Stdio::null())

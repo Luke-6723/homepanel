@@ -3,6 +3,8 @@
 
 use std::{env, os::unix::net::UnixDatagram};
 
+use crate::command::NOTIFY_SOCKET;
+
 pub struct Watchdog {
     socket: Option<(UnixDatagram, String)>,
 }
@@ -10,7 +12,7 @@ pub struct Watchdog {
 impl Watchdog {
     /// Does nothing outside systemd, or when the unit has no `WatchdogSec=`.
     pub fn from_environment() -> Self {
-        let Ok(path) = env::var("NOTIFY_SOCKET") else {
+        let Ok(path) = env::var(NOTIFY_SOCKET) else {
             return Self { socket: None };
         };
         if env::var_os("WATCHDOG_USEC").is_none() {

@@ -8,6 +8,8 @@ use tokio::{
     time,
 };
 
+use crate::command::NOTIFY_SOCKET;
+
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_ERROR_BYTES: u64 = 4096;
 /// What `systemd-run` prints once it has started the unit.
@@ -30,6 +32,7 @@ pub async fn start_login_shell(id: &str, username: &str, tty: &str) -> Result<Ch
         return Err(failure(format!("The login shell {shell} does not exist.")));
     }
     let mut child = Command::new("systemd-run")
+        .env_remove(NOTIFY_SOCKET)
         .args([
             "--wait",
             "--collect",

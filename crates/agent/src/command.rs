@@ -36,6 +36,10 @@ pub fn run_with_input(
     run_from(Stdio::from(reader), program, arguments, timeout)
 }
 
+/// The variable with which systemd tells the agent where to report. Only the agent itself may
+/// report there, and systemd logs a warning about every other program that does.
+pub const NOTIFY_SOCKET: &str = "NOTIFY_SOCKET";
+
 /// `run` for a program that checks something and fails when it finds a problem. Returns
 /// everything it printed, errors last, whether it failed or not.
 pub fn run_check(program: &str, arguments: &[&str], timeout: Duration) -> Result<String, String> {
@@ -81,6 +85,7 @@ fn finish(
     let mut child = Command::new(program)
         .args(arguments)
         .env("LC_ALL", "C.UTF-8")
+        .env_remove(NOTIFY_SOCKET)
         .stdin(input)
         .stdout(output.try_clone().map_err(describe)?)
         .stderr(errors.try_clone().map_err(describe)?)
