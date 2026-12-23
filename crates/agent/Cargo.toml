@@ -46,3 +46,7 @@ path = "../../tests/agent_stream.rs"
 [[test]]
 name = "command"
 path = "../../tests/command.rs"
+
+[[test]]
+name = "metrics"
+path = "../../tests/metrics.rs"
