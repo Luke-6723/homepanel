@@ -1,11 +1,14 @@
 //! Reads `/etc/fstab` and changes single fields of it. Everything else in the file stays
 //! byte for byte as it was.
 
-use std::{collections::BTreeSet, ops::Range, path::Path, time::Duration};
+use std::{collections::BTreeSet, io::Write, ops::Range, path::Path, time::Duration};
+
+use tempfile::NamedTempFile;
 
 use crate::command;
 
 const VERIFY_LIMIT: Duration = Duration::from_secs(60);
+const PARSE_ERROR: &str = "parse error at line";
 const SOURCE: usize = 0;
 const OPTIONS: usize = 3;
 const FIELDS: usize = 4;
@@ -85,6 +88,14 @@ pub fn append(text: &str, line: &str) -> String {
     changed
 }
 
+/// The line that mounts a prepared disk at every start.
+pub fn disk_line(uuid: &str, mount_point: &str) -> String {
+    format!(
+        "UUID={uuid} {} ext4 defaults,nofail 0 2",
+        escape(mount_point)
+    )
+}
+
 pub fn unescape(field: &str) -> String {
     let mut bytes = Vec::with_capacity(field.len());
     let mut rest = field.as_bytes();
@@ -157,22 +168,44 @@ pub fn verify(current: &Path, candidate: &Path) -> Result<(), String> {
     Err(new.join("\n"))
 }
 
+/// Checks a new version that names a disk or folder which does not exist yet: every line
+/// must be readable, and one of them must be for `mount_point`.
+pub fn verify_format(current: &Path, changed: &str, mount_point: &str) -> Result<(), String> {
+    let describe = |error: std::io::Error| error.to_string();
+    let mut candidate = NamedTempFile::new().map_err(describe)?;
+    candidate.write_all(changed.as_bytes()).map_err(describe)?;
+
+    let known = errors_in(current)?;
+    let errors = errors_in(candidate.path())?;
+    if let Some(error) = errors
+        .difference(&known)
+        .find(|error| error.contains(PARSE_ERROR))
+    {
+        return Err(error.clone());
+    }
+    let has_line = parse(changed)
+        .iter()
+        .any(|entry| entry.mount_point == mount_point);
+    if has_line {
+        return Ok(());
+    }
+
+    Err("The new line in fstab would be for another folder.".to_owned())
+}
+
 fn errors_in(path: &Path) -> Result<BTreeSet<String>, String> {
     let path = path
         .to_str()
         .ok_or_else(|| "The path of the file is not readable text.".to_owned())?;
     let arguments = ["--verify", "--tab-file", path];
-    // It fails when it finds errors, and either way prints what it found.
-    let report = match command::run("findmnt", &arguments, VERIFY_LIMIT) {
-        Ok(report) => return Ok(collect_errors(&report, path)),
-        Err(report) => report,
-    };
-    let errors = collect_errors(&report, path);
-    if errors.is_empty() {
-        return Err(report);
+    let report = command::run_check("findmnt", &arguments, VERIFY_LIMIT)?;
+    // It ends with a count of what it found. Without one it did not get that far.
+    let is_complete = report.contains(" parse error") || report.contains("Success");
+    if !is_complete {
+        return Err(report.trim().to_owned());
     }
 
-    Ok(errors)
+    Ok(collect_errors(&report, path))
 }
 
 /// The report lists findings under the mount point they belong to.
@@ -181,7 +214,7 @@ fn collect_errors(report: &str, path: &str) -> BTreeSet<String> {
     let mut errors = BTreeSet::new();
 
     for line in report.lines() {
-        if line.contains("parse error at line") {
+        if line.contains(PARSE_ERROR) {
             errors.insert(line.replace(path, "the file"));
         }
         if !line.starts_with(' ') {
