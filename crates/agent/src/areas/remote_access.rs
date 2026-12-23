@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod dns;
+mod events;
 pub mod keys;
 pub mod network;
 pub mod store;
@@ -80,12 +81,20 @@ impl RemoteAccess {
         let remote_access = Arc::clone(self);
 
         tokio::spawn(async move {
+            let changed = events::watch().unwrap_or_else(|error| {
+                tracing::error!("changes to the remote access interface go unseen: {error}");
+                Arc::default()
+            });
             let mut interval = time::interval(CHECK_INTERVAL);
             interval.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
             loop {
-                interval.tick().await;
+                let work = tokio::select! {
+                    biased;
+                    () = changed.notified() => Self::guard,
+                    _ = interval.tick() => Self::check,
+                };
                 let remote_access = Arc::clone(&remote_access);
-                let check = tokio::task::spawn_blocking(move || remote_access.check());
+                let check = tokio::task::spawn_blocking(move || work(&remote_access));
                 match check.await {
                     Ok(Ok(())) => {}
                     Ok(Err(error)) => tracing::error!("remote access check failed: {error:?}"),
@@ -138,9 +147,7 @@ impl RemoteAccess {
                 let _guard = self.lock_changes();
                 let stored = self.load_set_up()?;
                 let device = find_device(&stored, id)?;
-                let outcome = self.revoke_device(context, &stored, device);
-                context.record(&format!("revoke the device {}", device.name), &outcome);
-                outcome.map(done)
+                self.revoke_device(context, &stored, device).map(done)
             }
         }
     }
@@ -382,19 +389,85 @@ impl RemoteAccess {
         stored: &Stored,
         device: &StoredDevice,
     ) -> Result<(), AgentError> {
-        // Cuts the device off before anything else, whatever happens to the file.
-        cut_off(&stored.setup, device)?;
-        refuse_outside_change(stored)?;
+        // Saved first, so that nothing that happens from here on can let it back in.
+        let saved = store::revoke_device(&mut self.database.lock(), device).map_err(|error| {
+            tool_failed(
+                "The revocation could not be saved, so the device can come back. Revoke it again.",
+                error.to_string(),
+            )
+        });
+        let is_saved = saved.is_ok();
+        let revoked = cut_off(&stored.setup, device).and(saved);
+        context.record(&format!("revoke the device {}", device.name), &revoked);
+        if !is_saved {
+            return revoked;
+        }
 
+        let written = self.take_out_of_file(context, stored, device);
+        if written.is_ok() {
+            return Ok(());
+        }
+        context.record(
+            &format!("take the device {} out of the file", device.name),
+            &written,
+        );
+
+        // Writing the file would have disconnected it too.
+        revoked.and(written)
+    }
+
+    fn take_out_of_file(
+        &self,
+        context: &Context<'_>,
+        stored: &Stored,
+        device: &StoredDevice,
+    ) -> Result<(), AgentError> {
         let mut remaining = stored.clone();
         remaining.devices.retain(|other| other.id != device.id);
-        self.write_files(context, &remaining)?;
+        let written =
+            refuse_outside_change(stored).and_then(|()| self.write_files(context, &remaining));
 
-        Ok(store::remove_device(&self.database.lock(), device.id)?)
+        match written {
+            Err(error) if is_listed(&stored.setup, device) => {
+                Err(still_listed(&stored.setup, device, error))
+            }
+            // Somebody already took it out, and the page shows the other changes.
+            Err(AgentError::ChangedOutside { .. }) => Ok(()),
+            other => other,
+        }
+    }
+
+    fn write_files(&self, context: &Context<'_>, stored: &Stored) -> Result<(), AgentError> {
+        let outcome = self.replace_files(context, stored);
+        if outcome.is_ok() {
+            return outcome;
+        }
+
+        // The old file is in use again, and it may list a device that was revoked.
+        if let Err(error) = self.keep_revoked_out(&stored.setup) {
+            tracing::error!("a revoked device may be connected: {error}");
+        }
+        outcome
+    }
+
+    fn keep_revoked_out(&self, setup: &Setup) -> Result<(), String> {
+        let revoked =
+            store::revoked_keys(&self.database.lock()).map_err(|error| error.to_string())?;
+        if revoked.is_empty() || !interface_target(setup).is_up() {
+            return Ok(());
+        }
+
+        let peers = targets::run("wg", &["show", &setup.interface, "peers"])?;
+        for public_key in peers.lines().filter(|peer| revoked.contains(*peer)) {
+            tracing::warn!("a revoked device was let back in, disconnecting it");
+            remove_peer(setup, public_key)?;
+        }
+
+        Ok(())
     }
 
     /// The firewall rules come first, so that the interface never runs without them.
-    fn write_files(&self, context: &Context<'_>, stored: &Stored) -> Result<(), AgentError> {
+    fn replace_files(&self, context: &Context<'_>, stored: &Stored) -> Result<(), AgentError> {
         let setup = &stored.setup;
         let rules = config::firewall_rules(&setup.interface);
         let config = config::server_config(stored, &path_text(&rules_path(setup)));
@@ -450,9 +523,7 @@ impl RemoteAccess {
     }
 
     fn check(&self) -> Result<(), AgentError> {
-        let Ok(_guard) = self.changing.try_lock() else {
-            return Ok(());
-        };
+        let _guard = self.lock_changes();
         let Some(mut stored) = self.load()? else {
             self.problems.publish(AREA, Vec::new());
             return Ok(());
@@ -462,8 +533,43 @@ impl RemoteAccess {
         self.publish_state(&stored.setup)
     }
 
-    /// Never leaves the interface running without its firewall rules, for example after
-    /// another program cleared all of them.
+    /// Runs right after the interface or its routing rules changed. A restart passes through
+    /// short states that are no problem, so only `check` reports an interface that is down.
+    fn guard(&self) -> Result<(), AgentError> {
+        let _guard = self.lock_changes();
+        let Some(stored) = self.load()? else {
+            return Ok(());
+        };
+        if interface_target(&stored.setup).is_up() {
+            self.problems.publish(AREA, self.protect(&stored.setup));
+        }
+
+        Ok(())
+    }
+
+    /// Never leaves the interface running with a revoked device, or without its rules, for
+    /// example after another program cleared all of them. Returns what it could not mend.
+    fn protect(&self, setup: &Setup) -> Vec<Problem> {
+        let mut problems = Vec::new();
+
+        if let Err(error) = self.keep_revoked_out(setup) {
+            problems.push(problem(
+                setup,
+                "A revoked device may be connected",
+                format!("It could not be disconnected: {error}"),
+            ));
+        }
+        if let Err(error) = keep_firewall(setup) {
+            problems.push(problem(
+                setup,
+                "Remote access was stopped",
+                format!("Its firewall rules could not be loaded: {error}"),
+            ));
+        }
+
+        problems
+    }
+
     fn publish_state(&self, setup: &Setup) -> Result<(), AgentError> {
         let state = interface_state(setup, &read_usage()?)?;
         let mut problems = Vec::new();
@@ -477,15 +583,7 @@ impl RemoteAccess {
                 "Remote access is not working",
                 "The WireGuard interface should be up, but it is not.".to_owned(),
             )),
-            InterfaceState::Up => {
-                if let Err(error) = keep_firewall(setup) {
-                    problems.push(problem(
-                        setup,
-                        "Remote access was stopped",
-                        format!("Its firewall rules could not be loaded: {error}"),
-                    ));
-                }
-            }
+            InterfaceState::Up => problems = self.protect(setup),
         }
         self.problems.publish(AREA, problems);
 
@@ -576,18 +674,39 @@ fn cut_off(setup: &Setup, device: &StoredDevice) -> Result<(), AgentError> {
         return Ok(());
     }
 
-    targets::run(
-        "wg",
-        &[
-            "set",
-            &setup.interface,
-            "peer",
-            &device.public_key,
-            "remove",
-        ],
-    )
-    .map(drop)
-    .map_err(|error| tool_failed("The device could not be disconnected.", error))
+    remove_peer(setup, &device.public_key)
+        .map_err(|error| tool_failed("The device could not be disconnected.", error))
+}
+
+fn remove_peer(setup: &Setup, public_key: &str) -> Result<(), String> {
+    let arguments = ["set", &setup.interface, "peer", public_key, "remove"];
+
+    targets::run("wg", &arguments).map(drop)
+}
+
+/// A file that cannot be read may still list it.
+fn is_listed(setup: &Setup, device: &StoredDevice) -> bool {
+    read_snapshot(&config_path(setup)).map_or(true, |snapshot| {
+        let contents = snapshot.contents().unwrap_or_default();
+        String::from_utf8_lossy(contents).contains(&device.public_key)
+    })
+}
+
+fn still_listed(setup: &Setup, device: &StoredDevice, error: AgentError) -> AgentError {
+    let detail = match error {
+        AgentError::ChangedOutside { difference, .. } => difference,
+        AgentError::ChangeFailed { message, .. } => message,
+        AgentError::ToolFailed { detail, .. } => detail,
+        other => format!("{other:?}"),
+    };
+    let message = format!(
+        "{} is disconnected, but {} still lists it. Press Put back to take it out. Until then \
+         homepanel disconnects it again each time WireGuard starts from that file.",
+        device.name,
+        config_path(setup).display()
+    );
+
+    tool_failed(&message, detail)
 }
 
 fn latest_handshakes(interface: &str) -> HashMap<String, i64> {

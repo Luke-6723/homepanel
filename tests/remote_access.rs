@@ -253,9 +253,38 @@ fn the_setup_and_its_devices_survive_a_restart() {
     store::save_last_contact(&database.lock(), loaded.devices[0].id, 5).unwrap();
     let loaded = store::load(&database.lock()).unwrap().unwrap();
     assert_eq!(loaded.devices[0].last_contact, Some(5));
-    store::remove_device(&database.lock(), loaded.devices[0].id).unwrap();
+}
+
+#[test]
+fn a_revoked_device_is_remembered_and_leaves_every_later_file() {
+    let folder = TempDir::new().unwrap();
+    let path = folder.path().join("test.db");
+    let saved = stored(vec![
+        device("phone", 2, "PHONE="),
+        device("laptop", 3, "LAPTOP="),
+    ]);
+    {
+        let database = Database::open(&path).unwrap();
+        database
+            .migrate_area("remote_access", store::MIGRATIONS)
+            .unwrap();
+        store::save_setup(&database.lock(), &saved.setup).unwrap();
+        for device in &saved.devices {
+            store::add_device(&database.lock(), device).unwrap();
+        }
+        let phone = store::load(&database.lock()).unwrap().unwrap().devices[0].clone();
+        store::revoke_device(&mut database.lock(), &phone).unwrap();
+    }
+
+    let database = Database::open(&path).unwrap();
     let loaded = store::load(&database.lock()).unwrap().unwrap();
+    let revoked = store::revoked_keys(&database.lock()).unwrap();
+
+    assert_eq!(revoked.into_iter().collect::<Vec<_>>(), ["PHONE="]);
     assert_eq!(loaded.free_number(), Some(2));
+    let file = config::server_config(&loaded, "/etc/wireguard/hpvpn0.nft");
+    assert!(!file.expose().contains("PHONE="));
+    assert!(file.expose().contains("LAPTOP="));
 }
 
 #[test]

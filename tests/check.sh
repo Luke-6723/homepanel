@@ -21,7 +21,8 @@ run() {
 run lint npm run -s lint &
 run typecheck npm run -s typecheck &
 run frontend-tests npm test &
-run shellcheck shellcheck deploy/install.sh tests/check.sh deploy/dev.sh &
+run shellcheck shellcheck deploy/install.sh tests/check.sh deploy/dev.sh \
+  tests/remote_access_network.sh &
 {
   run frontend-build npm run build
   run fmt cargo fmt --check

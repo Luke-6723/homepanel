@@ -15,7 +15,7 @@ use crate::command;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const DEFAULT_PORT: u16 = 51820;
-const NAME_PREFIX: &str = "hpvpn";
+pub const NAME_PREFIX: &str = "hpvpn";
 const DEVICE_PREFIX_LENGTH: u8 = 24;
 const IPV6_SWITCH: &str = "/proc/sys/net/ipv6/conf/all/disable_ipv6";
 

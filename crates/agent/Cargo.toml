@@ -80,6 +80,10 @@ name = "remote_access"
 path = "../../tests/remote_access.rs"
 
 [[test]]
+name = "remote_access_network"
+path = "../../tests/remote_access_network.rs"
+
+[[test]]
 name = "storage"
 path = "../../tests/storage.rs"
 
