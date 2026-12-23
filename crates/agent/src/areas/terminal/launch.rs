@@ -10,7 +10,7 @@ use tokio::{
 
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_ERROR_BYTES: u64 = 4096;
-/// What `systemd-run` prints once the shell runs.
+/// What `systemd-run` prints once it has started the unit.
 const STARTED: &str = "Running as unit";
 
 pub fn unit_name(id: &str) -> String {
@@ -20,14 +20,19 @@ pub fn unit_name(id: &str) -> String {
 /// Starts the user's login shell on the terminal at `tty`, in a unit of its own, so that
 /// none of the agent's limits apply to it. The `login` PAM service gives it a session as
 /// on the server's own console. The returned process ends together with the shell.
+///
+/// The unit must not have the type `exec`: together with PAM, systemd then only reports
+/// the start once the shell ends.
 pub async fn start_login_shell(id: &str, username: &str, tty: &str) -> Result<Child, AgentError> {
     let user = find_user(username)?;
     let shell = user.shell.to_string_lossy().into_owned();
+    if !user.shell.is_file() {
+        return Err(failure(format!("The login shell {shell} does not exist.")));
+    }
     let mut child = Command::new("systemd-run")
         .args([
             "--wait",
             "--collect",
-            "--service-type=exec",
             "--expand-environment=no",
             "--property=PAMName=login",
             "--property=WorkingDirectory=-~",

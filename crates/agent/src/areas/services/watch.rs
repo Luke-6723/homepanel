@@ -54,14 +54,21 @@ pub async fn follow_service_manager(services: Arc<Services>) {
 }
 
 async fn follow(services: &Services) -> zbus::Result<()> {
-    let connection = Connection::system().await?;
-    let manager = ManagerProxy::new(&connection).await?;
+    // Signals need a connection of their own. While they wait to be read, nothing behind
+    // them arrives, so an answer on the same connection might never come.
+    let signal_connection = Connection::system().await?;
+    ManagerProxy::new(&signal_connection)
+        .await?
+        .subscribe()
+        .await?;
     let rule = MatchRule::builder()
         .msg_type(message::Type::Signal)
         .sender("org.freedesktop.systemd1")
-        .build();
-    let mut signals = MessageStream::for_match_rule(rule?, &connection, None).await?;
-    manager.subscribe().await?;
+        .build()?;
+    let mut signals = MessageStream::for_match_rule(rule, &signal_connection, None).await?;
+
+    let connection = Connection::system().await?;
+    let manager = ManagerProxy::new(&connection).await?;
     services.unit_files.clear();
 
     loop {

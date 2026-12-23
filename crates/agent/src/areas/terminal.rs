@@ -16,7 +16,7 @@ use homepanel_protocol::{
         Request, Response, StreamRequest, TerminalControl, TerminalEvent, TerminalSize,
     },
 };
-use tokio::{process::Child, runtime::Handle, task, time};
+use tokio::{process::Child, runtime::Handle, sync::Semaphore, task, time};
 
 use self::{
     output::Next,
@@ -41,6 +41,8 @@ const CHECK_INTERVAL: Duration = Duration::from_secs(1);
 const STOP_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_PER_SESSION: usize = 10;
 const ID_BYTES: usize = 16;
+/// How much output may be on its way to a page, so that Ctrl+C stays quick.
+const MAX_UNSHOWN_BYTES: usize = 512 * 1024;
 
 type Shells = HashMap<String, Arc<Shell>>;
 
@@ -145,9 +147,10 @@ impl Terminal {
             .send_json(&TerminalEvent::Attached { replay_bytes })
             .await?;
 
+        let room = Semaphore::new(MAX_UNSHOWN_BYTES);
         tokio::select! {
-            result = self.pass_input(&shell, session.id, receiver) => result,
-            result = pass_output(&connection, sender) => result,
+            result = self.pass_input(&shell, session.id, receiver, &room) => result,
+            result = pass_output(&connection, sender, &room) => result,
         }
     }
 
@@ -156,12 +159,17 @@ impl Terminal {
         shell: &Shell,
         session_id: i64,
         mut receiver: StreamReceiver,
+        room: &Semaphore,
     ) -> Result<(), StreamError> {
         loop {
             match receiver.receive().await? {
                 StreamMessage::Binary(bytes) => shell.pty().write_all(&bytes).await?,
                 StreamMessage::Text(text) => match serde_json::from_str(&text)? {
                     TerminalControl::Resize(size) => shell.pty().resize(size)?,
+                    TerminalControl::Received { bytes } => {
+                        let unshown = MAX_UNSHOWN_BYTES.saturating_sub(room.available_permits());
+                        room.add_permits(bytes.min(unshown));
+                    }
                     TerminalControl::Used => self.touch_session(session_id).await,
                 },
             }
@@ -181,10 +189,21 @@ impl Terminal {
     }
 }
 
-async fn pass_output(connection: &Connection, mut sender: StreamSender) -> Result<(), StreamError> {
+async fn pass_output(
+    connection: &Connection,
+    mut sender: StreamSender,
+    room: &Semaphore,
+) -> Result<(), StreamError> {
     loop {
         match connection.next().await {
-            Next::Bytes(bytes) => sender.send_bytes(bytes).await?,
+            Next::Bytes(bytes) => {
+                let length = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+                sender.send_bytes(bytes).await?;
+                // It is only closed together with this stream.
+                if let Ok(permits) = room.acquire_many(length).await {
+                    permits.forget();
+                }
+            }
             Next::Ended => return sender.send_json(&TerminalEvent::Ended).await,
             Next::Taken => return sender.send_json(&TerminalEvent::Taken).await,
             Next::Wait => {}

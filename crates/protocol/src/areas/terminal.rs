@@ -49,6 +49,10 @@ pub enum TerminalEvent {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TerminalControl {
     Resize(TerminalSize),
+    /// The page has shown this much output. The agent does not send far ahead of it.
+    Received {
+        bytes: usize,
+    },
     /// The user typed something, which keeps the session alive. Input alone does not
     /// say so, because terminals also answer programs by themselves.
     Used,
