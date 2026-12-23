@@ -46,4 +46,11 @@ impl StreamReceiver {
     pub async fn receive(&mut self) -> Result<StreamMessage, StreamError> {
         read_frame(&mut self.0).await
     }
+
+    /// Waits until the browser has gone. A stream that can be quiet must watch this, or
+    /// its work and its connection stay until the next message: put it in a `select!`
+    /// beside the sending loop.
+    pub async fn closed(mut self) {
+        while self.receive().await.is_ok() {}
+    }
 }

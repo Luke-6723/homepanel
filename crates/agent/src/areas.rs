@@ -24,6 +24,7 @@ use crate::{
     database::Database,
     problems::ProblemBoard,
     service::unix_time,
+    sessions::Session,
     stream::{StreamChannel, StreamError},
 };
 
@@ -50,6 +51,7 @@ impl Dependencies {
 pub struct Context<'a> {
     pub actor: &'a Actor,
     pub username: &'a str,
+    pub session_id: i64,
     database: &'a Database,
 }
 
@@ -134,12 +136,13 @@ impl Areas {
     pub fn handle(
         &self,
         actor: &Actor,
-        username: &str,
+        session: &Session,
         request: AreaRequest,
     ) -> Result<AreaResponse, AgentError> {
         let context = &Context {
             actor,
-            username,
+            username: &session.username,
+            session_id: session.id,
             database: &self.database,
         };
 
@@ -188,10 +191,12 @@ impl Areas {
 
     pub async fn stream(
         &self,
-        username: &str,
+        session: &Session,
         request: AreaStreamRequest,
         channel: StreamChannel,
     ) -> Result<(), StreamError> {
+        let username = &session.username;
+
         match request {
             AreaStreamRequest::Metrics(request) => {
                 self.metrics.stream(username, request, channel).await
@@ -201,7 +206,7 @@ impl Areas {
             }
             AreaStreamRequest::Logs(request) => self.logs.stream(username, request, channel).await,
             AreaStreamRequest::Terminal(request) => {
-                self.terminal.stream(username, request, channel).await
+                self.terminal.stream(session, request, channel).await
             }
             AreaStreamRequest::Storage(request) => {
                 self.storage.stream(username, request, channel).await

@@ -6,7 +6,10 @@ use homepanel_protocol::{
 };
 
 use super::{Context, Dependencies};
-use crate::stream::{StreamChannel, StreamError};
+use crate::{
+    sessions::Session,
+    stream::{StreamChannel, StreamError},
+};
 
 pub struct Terminal {}
 
@@ -26,7 +29,7 @@ impl Terminal {
     /// Dropped as soon as the browser leaves or the session ends.
     pub async fn stream(
         &self,
-        _username: &str,
+        _session: &Session,
         request: StreamRequest,
         _channel: StreamChannel,
     ) -> Result<(), StreamError> {

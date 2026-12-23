@@ -90,6 +90,11 @@ pub enum AgentError {
         message: String,
         restore_error: Option<String>,
     },
+    /// A program on the server refused. `detail` is its own error, shown as it is.
+    ToolFailed {
+        message: String,
+        detail: String,
+    },
     /// The change was made, but the audit log could not be written.
     NotRecorded {
         path: String,

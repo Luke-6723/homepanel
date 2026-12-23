@@ -38,7 +38,7 @@ test('signing in opens the activity page', async () => {
     },
     'GET /api/audit': () => json(emptyAudit),
   });
-  open();
+  open('/activity');
 
   await user.type(await screen.findByLabelText('Username'), 'alice');
   await user.click(screen.getByLabelText('Password'));
@@ -80,7 +80,7 @@ test('a refused sign-in says why and keeps the username', async () => {
 
 test('a session that ends while the panel is open leads back to sign-in', async () => {
   fakeServer({ 'GET /api/session': () => json(session), 'GET /api/audit': signedOut });
-  open();
+  open('/activity');
 
   expect(await screen.findByText(/Your session has ended/)).toBeTruthy();
 });

@@ -144,6 +144,10 @@ impl From<AgentError> for ApiError {
                 message,
                 restore_error,
             } => change_failed(step, &path, message, restore_error),
+            AgentError::ToolFailed { message, detail } => {
+                Self::new(StatusCode::UNPROCESSABLE_ENTITY, "tool_failed", message)
+                    .with_detail(detail)
+            }
             AgentError::NotRecorded { path } => Self::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "not_recorded",

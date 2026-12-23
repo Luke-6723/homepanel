@@ -115,7 +115,7 @@ async fn stream_until_closed(
     let channel = StreamChannel::new(stream);
 
     tokio::select! {
-        result = service.areas().stream(&session.username, request, channel) => {
+        result = service.areas().stream(&session, request, channel) => {
             // The browser leaving is how most streams end.
             if let Err(error) = result {
                 tracing::debug!("stream ended: {error}");

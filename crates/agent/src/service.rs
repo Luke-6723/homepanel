@@ -105,7 +105,7 @@ impl Service {
             }
             Request::Area(request) => self
                 .areas
-                .handle(&actor, &session.username, request)
+                .handle(&actor, &session, request)
                 .map(Response::Area),
         }
     }
