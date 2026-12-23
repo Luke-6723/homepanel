@@ -128,7 +128,7 @@ function UserTable({ users, onSetPassword }: UserTableProps): ReactNode {
             <td className="shares-actions">
               <button
                 type="button"
-                aria-label={`Set the Samba password of ${user.username}`}
+                aria-label={`Set password of the Samba user ${user.username}`}
                 onClick={() => {
                   onSetPassword(user);
                 }}

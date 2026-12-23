@@ -12,6 +12,10 @@
   width: 170px;
 }
 
+.shares-actions button {
+  overflow-wrap: normal;
+}
+
 .shares-heading {
   justify-content: space-between;
 }
@@ -56,7 +60,7 @@
 
 @media (max-width: 760px) {
   .shares-actions {
-    width: 96px;
+    width: 108px;
   }
 
   .shares-client {

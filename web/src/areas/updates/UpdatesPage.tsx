@@ -149,6 +149,7 @@ export function UpdatesPage(): ReactNode {
   return (
     <>
       <PageTitle area="Updates">{titleFor(updates.data, isInstalling)}</PageTitle>
+      {run !== null && isInstalling && <LatestRun run={run} />}
       <ResourceView resource={updates}>
         {(overview) => (
           <>
@@ -175,7 +176,7 @@ export function UpdatesPage(): ReactNode {
         )}
       </ResourceView>
       {live.error !== null && updates.error === null && <ErrorNotice error={live.error} />}
-      {run !== null && <LatestRun run={run} />}
+      {run !== null && !isInstalling && <LatestRun run={run} />}
     </>
   );
 }
