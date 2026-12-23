@@ -91,6 +91,7 @@ export function EmailForm({ saved, onChanged }: EmailFormProps): ReactNode {
     <ChannelPanel
       channel="email"
       isSet={saved !== null}
+      isReady={saved !== null}
       failure={saved?.failure ?? null}
       action={action}
       onSave={save}

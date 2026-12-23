@@ -26,6 +26,7 @@ export function DiscordForm({ saved, onChanged }: DiscordFormProps): ReactNode {
     <ChannelPanel
       channel="discord"
       isSet={saved !== null}
+      isReady={saved !== null}
       failure={saved?.failure ?? null}
       action={action}
       onSave={save}

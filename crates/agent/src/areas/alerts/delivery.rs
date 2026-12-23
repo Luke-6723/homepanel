@@ -4,6 +4,7 @@ use tokio::{sync::oneshot, time};
 
 use super::{
     discord::Discord,
+    discord_app::DiscordApp,
     email::Email,
     text::{Message, printable, shorten},
 };
@@ -55,6 +56,7 @@ impl DeliveryError {
 
 #[derive(Clone)]
 pub enum Target {
+    DiscordApp(DiscordApp),
     Discord(Discord),
     Email(Email),
 }
@@ -87,6 +89,7 @@ impl Target {
 
     fn send_blocking(&self, endpoints: &Endpoints, message: &Message) -> Result<(), DeliveryError> {
         match self {
+            Self::DiscordApp(app) => app.send(&endpoints.discord, message),
             Self::Discord(discord) => discord.send(&endpoints.discord, message),
             Self::Email(email) => email.send(endpoints.trusted_certificate.as_deref(), message),
         }
@@ -94,13 +97,14 @@ impl Target {
 
     fn secrets(&self) -> Vec<String> {
         match self {
+            Self::DiscordApp(app) => app.secrets(),
             Self::Discord(discord) => discord.secrets(),
             Self::Email(email) => email.secrets(),
         }
     }
 }
 
-fn hide_secrets(text: &str, secrets: &[String]) -> String {
+pub fn hide_secrets(text: &str, secrets: &[String]) -> String {
     let mut text = text.to_owned();
     for secret in secrets {
         text = text.replace(secret, "(hidden)");

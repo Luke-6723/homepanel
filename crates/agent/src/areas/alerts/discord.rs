@@ -1,22 +1,8 @@
-use std::{sync::Arc, time::Duration};
-
 use homepanel_protocol::{AgentError, SecretText};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
-use ureq::{
-    Agent,
-    tls::{RootCerts, TlsConfig},
-};
 
-use super::{delivery::DeliveryError, text::Message};
+use super::{delivery::DeliveryError, discord_api, text::Message};
 
-const TIMEOUT: Duration = Duration::from_secs(30);
-const MAX_ANSWER_BYTES: u64 = 64 * 1024;
-const TOO_MANY_REQUESTS: u16 = 429;
-const DEFAULT_WAIT_SECONDS: f64 = 60.0;
-const MAX_WAIT_SECONDS: f64 = 3600.0;
-/// Discord then shows no preview for an address in the text.
-const SUPPRESS_EMBEDS: u32 = 1 << 2;
 const HOSTS: &[&str] = &[
     "discord.com",
     "discordapp.com",
@@ -34,12 +20,6 @@ pub struct Discord {
     token: SecretText,
 }
 
-#[derive(Default, Deserialize)]
-struct Answer {
-    message: Option<String>,
-    retry_after: Option<f64>,
-}
-
 impl Discord {
     pub fn from_address(address: &SecretText) -> Result<Self, AgentError> {
         parse(address.expose().trim())
@@ -53,32 +33,14 @@ impl Discord {
     pub fn send(&self, base_address: &str, message: &Message) -> Result<(), DeliveryError> {
         // `wait` makes Discord answer only after the message is stored.
         let address = format!(
-            "{base_address}/api/webhooks/{}/{}?wait=true",
+            "{base_address}/api/webhooks/{}/{}?wait=true&with_components=true",
             self.id,
             self.token.expose()
         );
-        let body = json!({
-            "content": message.for_discord(),
-            "allowed_mentions": { "parse": [] },
-            "flags": SUPPRESS_EMBEDS,
-        });
-        let mut response = client()
-            .post(&address)
-            .send_json(&body)
-            .map_err(|error| DeliveryError::new(format!("Discord cannot be reached: {error}")))?;
-        let status = response.status();
-        if status.is_success() {
-            return Ok(());
-        }
+        let request = discord_api::client().post(&address);
+        discord_api::read(request.send_json(message.for_discord()))?;
 
-        let answer: Answer = response
-            .body_mut()
-            .with_config()
-            .limit(MAX_ANSWER_BYTES)
-            .read_json()
-            .unwrap_or_default();
-
-        Err(refusal(status.as_u16(), answer))
+        Ok(())
     }
 }
 
@@ -110,38 +72,4 @@ fn parse(address: &str) -> Option<Discord> {
 fn is_version(part: &str) -> bool {
     part.strip_prefix('v')
         .is_some_and(|number| number.parse::<u8>().is_ok())
-}
-
-fn client() -> Agent {
-    let tls = TlsConfig::builder()
-        .root_certs(RootCerts::PlatformVerifier)
-        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-        .build();
-
-    Agent::config_builder()
-        .tls_config(tls)
-        .timeout_global(Some(TIMEOUT))
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .proxy(None)
-        .user_agent(concat!("homepanel/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into()
-}
-
-fn refusal(status: u16, answer: Answer) -> DeliveryError {
-    let mut text = format!("Discord answered with status {status}");
-    if let Some(message) = answer.message {
-        text.push_str(": ");
-        text.push_str(&message);
-    }
-    if status != TOO_MANY_REQUESTS {
-        return DeliveryError::new(text);
-    }
-
-    let seconds = answer.retry_after.unwrap_or(DEFAULT_WAIT_SECONDS);
-    DeliveryError {
-        message: text,
-        retry_after_seconds: Some(seconds.clamp(1.0, MAX_WAIT_SECONDS).ceil() as i64),
-    }
 }

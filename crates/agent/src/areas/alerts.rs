@@ -1,5 +1,7 @@
 mod delivery;
 mod discord;
+mod discord_api;
+mod discord_app;
 mod email;
 mod store;
 mod text;
@@ -7,17 +9,17 @@ mod text;
 use std::{
     net::IpAddr,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use homepanel_protocol::{
     AgentError, Problem, ProblemKind, SecretText, Severity,
     areas::alerts::{
-        AlertEvent, Channel, DiscordState, EmailChange, EmailState, Request, Response, RulesChange,
-        Setup, StreamRequest, Thresholds,
+        AlertEvent, Channel, DiscordAppChange, DiscordAppState, DiscordState, EmailChange,
+        EmailState, Request, Response, RulesChange, Setup, StreamRequest, Thresholds,
     },
 };
 use rusqlite::Connection;
@@ -29,29 +31,40 @@ use tokio::{
 
 pub use self::delivery::Endpoints;
 use self::{
-    delivery::{DeliveryError, Target},
+    delivery::{DeliveryError, Target, hide_secrets},
     discord::Discord,
+    discord_app::DiscordApp,
     email::Email,
     store::{NewAlert, Next, OpenProblem, Rules, Waiting},
-    text::Message,
+    text::{Message, Tone},
 };
 use super::{Context, Dependencies};
 use crate::{
     database::{Database, DatabaseError},
     problems::ProblemBoard,
-    service::{server_name, unix_time},
+    service::{new_token, server_name, unix_time},
     settings,
     stream::{StreamChannel, StreamError},
     thresholds,
 };
 
 const AREA: &str = "alerts";
+/// How long somebody may take to sign in with Discord.
+const DISCORD_SIGN_IN_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// How long to wait after the database could not be used.
 const DATABASE_RETRY: Duration = Duration::from_secs(60);
 
 enum Event {
     SetupChanged,
     SignedIn { username: String, address: IpAddr },
+}
+
+/// A sign-in with Discord that has begun. Only the session that began it can finish it.
+struct DiscordSignIn {
+    state: String,
+    session_id: i64,
+    return_address: String,
+    began: Instant,
 }
 
 pub struct Alerts {
@@ -61,7 +74,8 @@ pub struct Alerts {
     events: mpsc::UnboundedSender<Event>,
     /// Taken by `start`.
     received_events: Mutex<Option<mpsc::UnboundedReceiver<Event>>>,
-    new_deliveries: [Notify; 2],
+    discord_sign_in: Mutex<Option<DiscordSignIn>>,
+    new_deliveries: [Notify; 3],
     /// Goes up with every change to a channel, so that a result of the old settings is
     /// not held against the new ones.
     channel_revision: AtomicU64,
@@ -80,7 +94,8 @@ impl Alerts {
             endpoints: dependencies.alert_endpoints.clone(),
             events,
             received_events: Mutex::new(Some(received_events)),
-            new_deliveries: [Notify::new(), Notify::new()],
+            discord_sign_in: Mutex::new(None),
+            new_deliveries: [Notify::new(), Notify::new(), Notify::new()],
             channel_revision: AtomicU64::new(0),
         }
     }
@@ -97,8 +112,9 @@ impl Alerts {
         };
 
         tokio::spawn(Arc::clone(self).watch(events));
-        tokio::spawn(Arc::clone(self).deliver(Channel::Discord));
-        tokio::spawn(Arc::clone(self).deliver(Channel::Email));
+        for channel in store::ALL_CHANNELS {
+            tokio::spawn(Arc::clone(self).deliver(channel));
+        }
     }
 
     /// Only passes the sign-in on, so it can neither delay it nor make it fail.
@@ -121,6 +137,19 @@ impl Alerts {
             Request::SaveDiscord { webhook } => {
                 let outcome = self.save_discord(&webhook);
                 context.record("change the Discord webhook for alerts", &outcome);
+                outcome
+            }
+            Request::SaveDiscordApp(change) => {
+                let outcome = self.save_discord_app(change);
+                context.record("change the Discord app for alerts", &outcome);
+                outcome
+            }
+            Request::BeginDiscordSignIn { return_address } => {
+                self.begin_discord_sign_in(context, return_address)
+            }
+            Request::FinishDiscordSignIn { code, state } => {
+                let outcome = self.finish_discord_sign_in(context, &code, &state);
+                context.record("choose who gets alerts on Discord", &outcome);
                 outcome
             }
             Request::SaveEmail(change) => {
@@ -153,14 +182,21 @@ impl Alerts {
 
     fn setup(&self) -> Result<Response, AgentError> {
         let connection = self.database.lock();
+        let discord_app = settings::read::<DiscordApp>(&connection, store::DISCORD_APP)?;
         let discord = settings::read::<Discord>(&connection, store::DISCORD)?;
         let email = settings::read::<Email>(&connection, store::EMAIL)?;
+        let discord_app_failure = store::failure(&connection, Channel::DiscordApp)?;
         let discord_failure = store::failure(&connection, Channel::Discord)?;
         let email_failure = store::failure(&connection, Channel::Email)?;
 
-        Ok(Response::Setup(Setup {
+        Ok(Response::Setup(Box::new(Setup {
             rules: store::rules(&connection)?,
             thresholds: thresholds::load(&connection)?,
+            discord_app: discord_app.map(|app| DiscordAppState {
+                application_id: app.application_id,
+                recipient: app.recipient.map(|recipient| recipient.name),
+                failure: discord_app_failure,
+            }),
             discord: discord.map(|_| DiscordState {
                 failure: discord_failure,
             }),
@@ -169,7 +205,7 @@ impl Alerts {
                 has_password: email.password.is_some(),
                 failure: email_failure,
             }),
-        }))
+        })))
     }
 
     fn save_rules(&self, change: &RulesChange) -> Result<Response, AgentError> {
@@ -190,6 +226,87 @@ impl Alerts {
             settings::write(connection, store::DISCORD, &discord)?;
             store::restart_channel(connection, Channel::Discord, unix_time())
         })
+    }
+
+    fn save_discord_app(&self, change: DiscordAppChange) -> Result<Response, AgentError> {
+        let saved = settings::read(&self.database.lock(), store::DISCORD_APP)?;
+        let app = DiscordApp::from_change(change, saved)?;
+
+        self.store_discord_app(&app)
+    }
+
+    fn store_discord_app(&self, app: &DiscordApp) -> Result<Response, AgentError> {
+        self.change_channel(Channel::DiscordApp, |connection| {
+            settings::write(connection, store::DISCORD_APP, app)?;
+            store::restart_channel(connection, Channel::DiscordApp, unix_time())
+        })
+    }
+
+    fn saved_discord_app(&self) -> Result<(DiscordApp, u64), AgentError> {
+        let connection = self.database.lock();
+        let app = settings::read(&connection, store::DISCORD_APP)?
+            .ok_or_else(|| AgentError::NotFound("Save the Discord app first.".to_owned()))?;
+
+        Ok((app, self.channel_revision.load(Ordering::Relaxed)))
+    }
+
+    fn begin_discord_sign_in(
+        &self,
+        context: &Context<'_>,
+        return_address: String,
+    ) -> Result<Response, AgentError> {
+        let (app, _) = self.saved_discord_app()?;
+        let state = new_token()?.expose().to_owned();
+        let address = app.sign_in_address(&self.endpoints.discord, &return_address, &state);
+
+        *self.lock_discord_sign_in() = Some(DiscordSignIn {
+            state,
+            session_id: context.session_id,
+            return_address,
+            began: Instant::now(),
+        });
+
+        Ok(Response::SignInAddress(address))
+    }
+
+    fn finish_discord_sign_in(
+        &self,
+        context: &Context<'_>,
+        code: &SecretText,
+        state: &str,
+    ) -> Result<Response, AgentError> {
+        let begun = self.lock_discord_sign_in().take_if(|begun| {
+            begun.state == state
+                && begun.session_id == context.session_id
+                && begun.began.elapsed() < DISCORD_SIGN_IN_LIMIT
+        });
+        let begun = begun.ok_or_else(|| {
+            AgentError::InvalidInput(
+                "This sign-in with Discord is no longer valid. Start it again.".to_owned(),
+            )
+        })?;
+        let (mut app, revision) = self.saved_discord_app()?;
+
+        let recipient = app
+            .find_recipient(&self.endpoints.discord, code, &begun.return_address)
+            .map_err(|error| AgentError::ToolFailed {
+                message: "Discord did not accept the sign-in.".to_owned(),
+                detail: hide_secrets(&error.message, &app.secrets()),
+            })?;
+        if self.channel_revision.load(Ordering::Relaxed) != revision {
+            return Err(AgentError::InvalidInput(
+                "The settings changed in the meantime. Sign in with Discord again.".to_owned(),
+            ));
+        }
+        app.recipient = Some(recipient);
+
+        self.store_discord_app(&app)
+    }
+
+    fn lock_discord_sign_in(&self) -> MutexGuard<'_, Option<DiscordSignIn>> {
+        self.discord_sign_in
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn save_email(&self, change: EmailChange) -> Result<Response, AgentError> {
@@ -229,6 +346,7 @@ impl Alerts {
             target.ok_or_else(|| AgentError::NotFound("Save the settings first.".to_owned()))?;
         let message = Message::new(
             unix_time(),
+            Tone::Notice,
             "Test alert",
             "Alerts from this server arrive here.",
             &server_name()?,
@@ -299,8 +417,9 @@ impl Alerts {
             }
             self.publish_own_problems(connection, &rules, &channels)
         })?;
-        self.wake(Channel::Discord);
-        self.wake(Channel::Email);
+        for channel in store::ALL_CHANNELS {
+            self.wake(channel);
+        }
 
         Ok(())
     }
@@ -386,6 +505,7 @@ impl Alerts {
     ) -> bool {
         let message = Message::new(
             delivery.at,
+            delivery.event.into(),
             &text::headline(delivery.event, &delivery.title),
             &delivery.detail,
             &server_name().unwrap_or_default(),
@@ -652,7 +772,8 @@ fn validate(thresholds: &Thresholds) -> Result<(), AgentError> {
 
 fn name(channel: Channel) -> &'static str {
     match channel {
-        Channel::Discord => "Discord",
+        Channel::DiscordApp => "Discord message",
+        Channel::Discord => "Discord webhook",
         Channel::Email => "email",
     }
 }

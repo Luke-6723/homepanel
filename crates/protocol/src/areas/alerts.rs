@@ -10,6 +10,16 @@ pub enum Request {
     SaveDiscord {
         webhook: SecretText,
     },
+    SaveDiscordApp(DiscordAppChange),
+    /// Answers with the address where Discord asks the user to sign in.
+    BeginDiscordSignIn {
+        return_address: String,
+    },
+    /// With what Discord added to the return address.
+    FinishDiscordSignIn {
+        code: SecretText,
+        state: String,
+    },
     SaveEmail(EmailChange),
     RemoveChannel(Channel),
     /// Sends a message at once with the saved settings.
@@ -22,7 +32,8 @@ pub enum Request {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum Response {
-    Setup(Setup),
+    Setup(Box<Setup>),
+    SignInAddress(String),
     /// `None` when the test arrived, otherwise the error of the other side.
     Tested(Option<String>),
     History(HistoryPage),
@@ -36,6 +47,9 @@ pub enum StreamRequest {}
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Channel {
+    /// Direct messages from the user's own Discord app.
+    DiscordApp,
+    /// Messages in a channel, through a webhook.
     Discord,
     Email,
 }
@@ -90,6 +104,14 @@ pub struct RulesChange {
     pub thresholds: Thresholds,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct DiscordAppChange {
+    pub application_id: String,
+    /// `None` keeps the saved one, which works only for the same application.
+    pub client_secret: Option<SecretText>,
+    pub bot_token: Option<SecretText>,
+}
+
 /// How the connection to the mail server is encrypted. Unencrypted is not offered.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -122,8 +144,17 @@ pub struct EmailChange {
 pub struct Setup {
     pub rules: Rules,
     pub thresholds: Thresholds,
+    pub discord_app: Option<DiscordAppState>,
     pub discord: Option<DiscordState>,
     pub email: Option<EmailState>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct DiscordAppState {
+    pub application_id: String,
+    /// Who gets the messages. Nobody until somebody signed in with Discord.
+    pub recipient: Option<String>,
+    pub failure: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

@@ -19,7 +19,7 @@ const thresholdsSchema = z.object({
   processor_celsius: z.number(),
 });
 
-const channelSchema = z.enum(['discord', 'email']);
+const channelSchema = z.enum(['discord_app', 'discord', 'email']);
 
 const emailSettingsSchema = z.object({
   host: z.string(),
@@ -33,6 +33,13 @@ const emailSettingsSchema = z.object({
 const setupSchema = z.object({
   rules: rulesSchema,
   thresholds: thresholdsSchema,
+  discord_app: z
+    .object({
+      application_id: z.string(),
+      recipient: z.string().nullable(),
+      failure: z.string().nullable(),
+    })
+    .nullable(),
   discord: z.object({ failure: z.string().nullable() }).nullable(),
   email: z
     .object({
@@ -42,6 +49,8 @@ const setupSchema = z.object({
     })
     .nullable(),
 });
+
+const signInSchema = z.object({ address: z.string() });
 
 const testResultSchema = z.object({ error: z.string().nullable() });
 
@@ -72,12 +81,17 @@ export type Thresholds = z.infer<typeof thresholdsSchema>;
 export type Channel = z.infer<typeof channelSchema>;
 export type EmailSettings = z.infer<typeof emailSettingsSchema>;
 export type Setup = z.infer<typeof setupSchema>;
+export type DiscordAppState = NonNullable<Setup['discord_app']>;
 export type EmailState = NonNullable<Setup['email']>;
 export type History = z.infer<typeof historySchema>;
 export type Alert = History['alerts'][number];
 export type Delivery = Alert['deliveries'][number];
 
-export const channelNames: Record<Channel, string> = { discord: 'Discord', email: 'Email' };
+export const channelNames: Record<Channel, string> = {
+  discord_app: 'Discord message',
+  discord: 'Discord webhook',
+  email: 'Email',
+};
 
 export async function fetchSetup(options?: LoadOptions): Promise<Setup> {
   return getJson(setupSchema, '/alerts/setup', options);
@@ -89,6 +103,30 @@ export async function saveRules(rules: Rules, thresholds: Thresholds): Promise<v
 
 export async function saveDiscord(webhook: string): Promise<void> {
   await change('PUT', '/alerts/channels/discord', { webhook });
+}
+
+/** Without a secret or token the server keeps the saved one. */
+export async function saveDiscordApp(
+  applicationId: string,
+  clientSecret: string,
+  botToken: string,
+): Promise<void> {
+  await change('PUT', '/alerts/channels/discord_app', {
+    application_id: applicationId,
+    client_secret: clientSecret || null,
+    bot_token: botToken || null,
+  });
+}
+
+/** Returns the page of Discord where the user allows the app. */
+export async function beginDiscordSignIn(): Promise<string> {
+  const { address } = await changeJson(signInSchema, 'POST', '/alerts/channels/discord_app/sign-in');
+
+  return address;
+}
+
+export async function finishDiscordSignIn(code: string, state: string): Promise<void> {
+  await change('PUT', '/alerts/channels/discord_app/recipient', { code, state });
 }
 
 /** Without a password the server keeps the saved one. */

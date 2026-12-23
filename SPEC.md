@@ -136,11 +136,12 @@ Each requirement has an ID. A phase is done when its requirements pass.
 - ALR-1: Rules cover disk health, disk space, temperature, failed units, stopped
   containers, available security updates and sign-in from a new address. Each has
   its own switch and, where it applies, threshold.
-- ALR-2: Sends to a Discord webhook and by email. Each has a test button that
-  shows the real delivery error.
+- ALR-2: Sends direct messages from the user's own Discord app, to a Discord webhook
+  and by email. Signing in with Discord chooses who gets the messages. Each has a
+  test button that shows the real delivery error.
 - ALR-3: Sends one alert when a problem starts and one when it ends.
 - ALR-4: Failed deliveries are retried and visible in alert history.
-- ALR-5: Webhook URLs and mail passwords are never returned to the browser.
+- ALR-5: Webhook URLs, app secrets and mail passwords are never returned to the browser.
 
 ### Remote access (VPN)
 

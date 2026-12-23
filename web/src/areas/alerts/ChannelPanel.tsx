@@ -11,6 +11,8 @@ import type { Action } from './useAction';
 interface ChannelPanelProps {
   channel: Channel;
   isSet: boolean;
+  /** Whether messages can be sent. Some channels need another step after saving. */
+  isReady: boolean;
   /** Why the last message did not arrive. */
   failure: string | null;
   action: Action;
@@ -19,9 +21,14 @@ interface ChannelPanelProps {
   children: ReactNode;
 }
 
-function ChannelTag({ isSet, failure }: Pick<ChannelPanelProps, 'isSet' | 'failure'>): ReactNode {
+type TagProps = Pick<ChannelPanelProps, 'isSet' | 'isReady' | 'failure'>;
+
+function ChannelTag({ isSet, isReady, failure }: TagProps): ReactNode {
   if (!isSet) {
     return <span className="tag">Not set up</span>;
+  }
+  if (!isReady) {
+    return <span className="tag warning">Sign-in needed</span>;
   }
   if (failure !== null) {
     return <span className="tag failed">Not arriving</span>;
@@ -32,7 +39,7 @@ function ChannelTag({ isSet, failure }: Pick<ChannelPanelProps, 'isSet' | 'failu
 
 /** The parts that are the same for every way of sending. */
 export function ChannelPanel(props: ChannelPanelProps): ReactNode {
-  const { channel, isSet, failure, action, onSave, onRemoved, children } = props;
+  const { channel, isSet, isReady, failure, action, onSave, onRemoved, children } = props;
   const [isRemoving, setIsRemoving] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const name = channelNames[channel];
@@ -42,7 +49,7 @@ export function ChannelPanel(props: ChannelPanelProps): ReactNode {
     onSave();
   };
   const test = (): void => {
-    action.run(() => sendTest(channel), `The test was sent. Look for it in ${name}.`);
+    action.run(() => sendTest(channel), 'The test was sent and accepted.');
   };
 
   return (
@@ -52,7 +59,7 @@ export function ChannelPanel(props: ChannelPanelProps): ReactNode {
           <h2 ref={heading} tabIndex={-1}>
             {name}
           </h2>
-          <ChannelTag isSet={isSet} failure={failure} />
+          <ChannelTag isSet={isSet} isReady={isReady} failure={failure} />
         </div>
         {failure !== null && action.error === null && (
           <ErrorNotice
@@ -67,9 +74,11 @@ export function ChannelPanel(props: ChannelPanelProps): ReactNode {
           </button>
           {isSet && (
             <>
-              <button type="button" aria-disabled={action.isBusy} onClick={test}>
-                Send a test
-              </button>
+              {isReady && (
+                <button type="button" aria-disabled={action.isBusy} onClick={test}>
+                  Send a test
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
