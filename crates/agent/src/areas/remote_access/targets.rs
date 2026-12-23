@@ -39,10 +39,12 @@ impl FirewallTarget<'_> {
             return false;
         };
 
-        ["iifname", "oifname"].iter().all(|direction| {
-            let rule = format!("{direction} \"{}\" drop", self.interface);
-            rules.lines().any(|line| line.trim() == rule)
-        })
+        // Without the mark, the routing rules would also stop published ports.
+        rules.contains("meta mark set")
+            && ["iifname", "oifname"].iter().all(|direction| {
+                let rule = format!("{direction} \"{}\" drop", self.interface);
+                rules.lines().any(|line| line.trim() == rule)
+            })
     }
 }
 

@@ -85,7 +85,16 @@ Address = 10.77.0.1/24, fd00:1:2::1/64
 ListenPort = 51820
 PrivateKey = dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=
 PreUp = nft -f /etc/wireguard/hpvpn0.nft
-PostDown = nft delete table inet homepanel_hpvpn0
+PreUp = sysctl -q net.ipv4.conf.all.src_valid_mark=1
+PreUp = ip -4 rule del pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main 2>/dev/null || true; ip -4 rule add pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main
+PreUp = ip -4 rule del pref 1001 iif hpvpn0 blackhole 2>/dev/null || true; ip -4 rule add pref 1001 iif hpvpn0 blackhole
+PreUp = ip -6 rule del pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main 2>/dev/null || true; ip -6 rule add pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main
+PreUp = ip -6 rule del pref 1001 iif hpvpn0 blackhole 2>/dev/null || true; ip -6 rule add pref 1001 iif hpvpn0 blackhole
+PostDown = ip -4 rule del pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main || true
+PostDown = ip -4 rule del pref 1001 iif hpvpn0 blackhole || true
+PostDown = ip -6 rule del pref 1000 iif hpvpn0 fwmark 0x10000000/0x10000000 lookup main || true
+PostDown = ip -6 rule del pref 1001 iif hpvpn0 blackhole || true
+PostDown = nft delete table inet homepanel_hpvpn0 || true
 
 [Peer]
 # phone
@@ -285,6 +294,25 @@ fn a_revoked_device_is_remembered_and_leaves_every_later_file() {
     let file = config::server_config(&loaded, "/etc/wireguard/hpvpn0.nft");
     assert!(!file.expose().contains("PHONE="));
     assert!(file.expose().contains("LAPTOP="));
+}
+
+#[test]
+fn the_second_barrier_names_the_interface_and_ends_in_a_blackhole() {
+    let mut setup = stored(Vec::new()).setup;
+    let rules = config::routing_rules(&setup);
+
+    assert!(rules.iter().all(|rule| rule.rule.contains(" iif hpvpn0 ")));
+    for family in ["-4", "-6"] {
+        let last = rules.iter().rfind(|rule| rule.family == family).unwrap();
+        assert!(last.rule.ends_with(" iif hpvpn0 blackhole"));
+    }
+
+    setup.ipv6_network = None;
+    assert!(
+        config::routing_rules(&setup)
+            .iter()
+            .all(|rule| rule.family == "-4")
+    );
 }
 
 #[test]

@@ -49,6 +49,13 @@ fn is_reached(namespace: &str, address: &str) -> bool {
     attempt("ip", &[&["netns", "exec", namespace][..], &ping].concat()).is_ok()
 }
 
+fn is_page_served(address: &str) -> bool {
+    let url = format!("http://{address}/");
+    let arguments = ["netns", "exec", "phone", "curl", "-sf", "-m", "2", &url];
+
+    attempt("ip", &arguments).is_ok()
+}
+
 fn happens(what: impl Fn() -> bool) -> bool {
     let started = Instant::now();
     while started.elapsed() < AT_ONCE {
@@ -204,6 +211,15 @@ impl Lab {
 
         self.request(Request::RevokeDevice { id })
     }
+
+    fn assert_devices_reach_this_server_only(&self) {
+        for address in self.addresses() {
+            assert!(is_reached("phone", &address), "{address}");
+        }
+        for address in ["192.0.2.20", "2001:db8:1::20", "172.30.0.2"] {
+            assert!(!is_reached("phone", address), "{address}");
+        }
+    }
 }
 
 /// Starts over at once. By itself WireGuard takes 15 seconds to notice a server that restarted.
@@ -236,6 +252,10 @@ fn assert_still_listed(outcome: Result<Response, AgentError>) {
 
     assert!(message.contains("Phone is disconnected"), "{message}");
     assert!(message.contains("still lists it"), "{message}");
+}
+
+fn routing_rules() -> String {
+    run("ip -4 rule show") + &run("ip -6 rule show")
 }
 
 #[test]
@@ -301,4 +321,64 @@ fn a_folder_that_cannot_be_written_does_not_keep_a_device_connected() {
     assert_still_listed(lab.revoke_phone());
 
     assert!(!has_peers() && !lab.is_phone_connected());
+}
+
+#[test]
+#[ignore = "needs root, see tests/remote_access_network.sh"]
+fn devices_reach_this_server_only_after_the_firewall_was_cleared() {
+    let lab = Lab::new();
+    lab.connect_phone();
+    let published = format!("{}:8081", lab.addresses()[0]);
+    lab.assert_devices_reach_this_server_only();
+    assert!(happens(|| is_page_served(&published)));
+
+    // The agent does no background work here, so only the second barrier is left.
+    run("nft flush ruleset");
+    lab.assert_devices_reach_this_server_only();
+    publish_port();
+    assert!(!is_page_served(&published));
+
+    // It comes and goes with the interface, also when the firewall is gone.
+    run(&format!("systemctl restart {UNIT}"));
+    reconnect_phone();
+    assert!(happens(|| lab.is_phone_connected()));
+    lab.assert_devices_reach_this_server_only();
+    assert!(is_page_served(&published));
+    run("wg-quick down hpvpn0");
+    assert!(!routing_rules().contains(INTERFACE));
+    run("wg-quick up hpvpn0");
+    reconnect_phone();
+    assert!(happens(|| lab.is_phone_connected()));
+
+    // Stopping after a clearing is no failure either, or systemd would report one.
+    run("nft flush ruleset");
+    run("wg-quick down hpvpn0");
+    run("wg-quick up hpvpn0");
+    reconnect_phone();
+    assert!(happens(|| lab.is_phone_connected()));
+
+    // Without both, the same places are open, so the checks above mean something.
+    run("nft flush ruleset");
+    for family in ["-4", "-6"] {
+        run(&format!("ip {family} rule del pref 1001"));
+    }
+    assert!(is_reached("phone", "192.0.2.20") && is_reached("phone", "2001:db8:1::20"));
+}
+
+#[test]
+#[ignore = "needs root, see tests/remote_access_network.sh"]
+fn removed_routing_rules_are_put_back_at_once() {
+    let lab = Lab::new();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async { lab.remote_access.start() });
+    thread::sleep(Duration::from_secs(1));
+    let expected = routing_rules();
+    assert_eq!(expected.matches(INTERFACE).count(), 4);
+
+    for family in ["-4", "-6"] {
+        run(&format!("ip {family} rule del pref 1000"));
+        run(&format!("ip {family} rule del pref 1001"));
+    }
+
+    assert!(happens(|| routing_rules() == expected));
 }

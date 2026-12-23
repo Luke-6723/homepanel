@@ -27,7 +27,7 @@ use homepanel_protocol::{
 use tokio::time;
 
 use self::{
-    config::{DeviceOptions, invalid},
+    config::{DeviceOptions, RoutingRule, invalid},
     keys::KeyPair,
     network::Usage,
     store::{SERVER_NUMBER, Setup, Stored, StoredDevice},
@@ -469,7 +469,7 @@ impl RemoteAccess {
     /// The firewall rules come first, so that the interface never runs without them.
     fn replace_files(&self, context: &Context<'_>, stored: &Stored) -> Result<(), AgentError> {
         let setup = &stored.setup;
-        let rules = config::firewall_rules(&setup.interface);
+        let rules = config::firewall_rules(setup);
         let config = config::server_config(stored, &path_text(&rules_path(setup)));
 
         self.write_file(
@@ -565,6 +565,14 @@ impl RemoteAccess {
                 "Remote access was stopped",
                 format!("Its firewall rules could not be loaded: {error}"),
             ));
+            return problems;
+        }
+        if let Err(error) = keep_routing_rules(setup) {
+            problems.push(problem(
+                setup,
+                "Remote access is less protected",
+                format!("Only the firewall keeps devices out of the network: {error}"),
+            ));
         }
 
         problems
@@ -616,10 +624,26 @@ fn keep_firewall(setup: &Setup) -> Result<(), String> {
     loaded
 }
 
+/// Other programs remove rules that they do not know, for example systemd-networkd when
+/// it restarts. Adding one that is there changes nothing.
+fn keep_routing_rules(setup: &Setup) -> Result<(), String> {
+    for RoutingRule { family, rule } in config::routing_rules(setup) {
+        let mut arguments = vec![family, "rule", "add"];
+        arguments.extend(rule.split(' '));
+
+        match targets::run("ip", &arguments) {
+            Err(error) if !error.contains("File exists") => return Err(error),
+            _ => {}
+        }
+    }
+
+    Ok(())
+}
+
 /// Uses homepanel's own text, because the file may have been changed too.
 fn load_rules(setup: &Setup) -> Result<(), String> {
     let mut file = tempfile::NamedTempFile::new().map_err(|error| error.to_string())?;
-    let rules = config::firewall_rules(&setup.interface);
+    let rules = config::firewall_rules(setup);
     std::io::Write::write_all(&mut file, rules.as_bytes()).map_err(|error| error.to_string())?;
     targets::run("nft", &["--file", &path_text(file.path())])?;
 
@@ -726,7 +750,7 @@ fn latest_handshakes(interface: &str) -> HashMap<String, i64> {
 /// The first file that differs from homepanel's version, without any keys in the text.
 fn outside_change(stored: &Stored) -> Result<Option<(String, String)>, AgentError> {
     let setup = &stored.setup;
-    let rules = config::firewall_rules(&setup.interface);
+    let rules = config::firewall_rules(setup);
     let config = config::server_config(stored, &path_text(&rules_path(setup)));
     let expected = [
         (config_path(setup), config.expose()),
