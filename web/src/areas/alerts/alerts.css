@@ -5,6 +5,11 @@
   gap: 24px;
 }
 
+.alert-column {
+  display: grid;
+  gap: 24px;
+}
+
 .alert-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -37,9 +42,17 @@
   flex: none;
 }
 
-/* The rules fill the space under the short Discord form. */
-@media (min-width: 1040px) {
-  .alert-forms > :nth-child(2) {
-    grid-row: span 2;
-  }
+.alert-forms ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.alert-forms summary {
+  align-content: center;
+  min-height: var(--control-height);
+  cursor: pointer;
+}
+
+.alert-forms li {
+  overflow-wrap: anywhere;
 }

@@ -7,6 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::{
     delivery::{DeliveryError, Target},
     discord::Discord,
+    discord_app::DiscordApp,
     email::Email,
 };
 use crate::{
@@ -15,9 +16,12 @@ use crate::{
     settings,
 };
 
+pub const DISCORD_APP: &str = "alerts.discord_app";
 pub const DISCORD: &str = "alerts.discord";
 pub const EMAIL: &str = "alerts.email";
 const RULES: &str = "alerts.rules";
+
+pub const ALL_CHANNELS: [Channel; 3] = [Channel::DiscordApp, Channel::Discord, Channel::Email];
 
 const PAGE_SIZE: usize = 50;
 const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
@@ -120,6 +124,10 @@ pub fn save_rules(connection: &Connection, rules: &Rules) -> Result<(), Database
 
 pub fn target(connection: &Connection, channel: Channel) -> Result<Option<Target>, DatabaseError> {
     Ok(match channel {
+        // Until somebody signed in with Discord there is nobody to write to.
+        Channel::DiscordApp => settings::read::<DiscordApp>(connection, DISCORD_APP)?
+            .filter(|app| app.recipient.is_some())
+            .map(Target::DiscordApp),
         Channel::Discord => settings::read::<Discord>(connection, DISCORD)?.map(Target::Discord),
         Channel::Email => settings::read::<Email>(connection, EMAIL)?.map(Target::Email),
     })
@@ -127,7 +135,7 @@ pub fn target(connection: &Connection, channel: Channel) -> Result<Option<Target
 
 pub fn channels(connection: &Connection) -> Result<Vec<Channel>, DatabaseError> {
     let mut channels = Vec::new();
-    for channel in [Channel::Discord, Channel::Email] {
+    for channel in ALL_CHANNELS {
         if target(connection, channel)?.is_some() {
             channels.push(channel);
         }
@@ -153,6 +161,7 @@ pub fn restart_channel(
 
 pub fn remove_channel(connection: &Connection, channel: Channel) -> Result<(), DatabaseError> {
     let name = match channel {
+        Channel::DiscordApp => DISCORD_APP,
         Channel::Discord => DISCORD,
         Channel::Email => EMAIL,
     };

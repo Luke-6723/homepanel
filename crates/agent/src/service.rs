@@ -393,7 +393,7 @@ fn success<'a>(
     }
 }
 
-fn new_token() -> Result<SessionToken, AgentError> {
+pub(crate) fn new_token() -> Result<SessionToken, AgentError> {
     let mut bytes = [0; TOKEN_BYTES];
     getrandom::fill(&mut bytes).map_err(|error| {
         tracing::error!("could not read random bytes: {error}");

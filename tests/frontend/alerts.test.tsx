@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { expect, test } from 'vitest';
 
 import { AlertsPage } from '../../web/src/areas/alerts/AlertsPage';
@@ -16,6 +17,7 @@ const nothingSet = {
     new_address: true,
   },
   thresholds: { disk_used_percent: 90, disk_celsius: 50, processor_celsius: 85 },
+  discord_app: null,
   discord: null,
   email: null,
 };
@@ -34,6 +36,16 @@ const mail = {
 };
 
 const noHistory = { 'GET /api/alerts/history': () => json({ alerts: [], has_more: false }) };
+
+function open(address = '/alerts'): void {
+  render(
+    <MemoryRouter initialEntries={[address]}>
+      <Routes>
+        <Route path="alerts/*" element={<AlertsPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
 
 function alert(id: number, deliveries: object[]): object {
   return {
@@ -68,13 +80,13 @@ test('a webhook can be saved and is then gone from the page', async () => {
       return json(setup);
     },
   });
-  render(<AlertsPage />);
+  open();
 
   const field = await screen.findByLabelText<HTMLInputElement>('Webhook address');
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Alerts are not set up');
   await user.type(field, 'https://discord.com/api/webhooks/1/a{Enter}');
 
-  expect(await screen.findByText('Alerts are sent by Discord')).toBeTruthy();
+  expect(await screen.findByText('Alerts are sent by Discord webhook')).toBeTruthy();
   expect(saved).toEqual({ webhook: 'https://discord.com/api/webhooks/1/a' });
   expect(screen.getByLabelText<HTMLInputElement>('New webhook address').value).toBe('');
 });
@@ -86,7 +98,7 @@ test('a test shows the error of the mail server', async () => {
     'GET /api/alerts/setup': () => json({ ...nothingSet, email: mail }),
     'POST /api/alerts/channels/email/test': () => json({ error: '535 wrong password' }),
   });
-  render(<AlertsPage />);
+  open();
 
   await user.click(await screen.findByRole('button', { name: 'Send a test' }));
 
@@ -106,7 +118,7 @@ test('saving mail settings keeps the password unless a new one is typed', async 
       return json({});
     },
   });
-  render(<AlertsPage />);
+  open();
 
   await user.selectOptions(await screen.findByLabelText('Encryption'), 'TLS');
   expect(screen.getByLabelText<HTMLInputElement>('Port').value).toBe('465');
@@ -130,7 +142,7 @@ test('removing a channel asks first and does not save the form', async () => {
     this.open = false;
     this.dispatchEvent(new Event('close'));
   };
-  render(<AlertsPage />);
+  open();
 
   await user.click(await screen.findByRole('button', { name: 'Remove' }));
   const dialog = await screen.findByRole('dialog');
@@ -154,7 +166,7 @@ test('rules are saved with their limits', async () => {
       return json(nothingSet);
     },
   });
-  render(<AlertsPage />);
+  open();
 
   await user.click(await screen.findByLabelText('A container stops'));
   const limit = screen.getByLabelText('Limit in % used');
@@ -182,7 +194,7 @@ test('history shows failed deliveries in words and loads older alerts', async ()
     'GET /api/alerts/history': () => json({ alerts: [alert(9, [waiting])], has_more: true }),
     'GET /api/alerts/history?before=9': () => json({ alerts: [alert(3, [])], has_more: false }),
   });
-  render(<AlertsPage />);
+  open();
 
   expect(await screen.findByText('Trying again')).toBeTruthy();
   expect(screen.getByText('connection refused')).toBeTruthy();
@@ -191,4 +203,33 @@ test('history shows failed deliveries in words and loads older alerts', async ()
   const older = (await screen.findByText('problem 3')).closest('tr');
   expect(document.activeElement).toBe(older);
   expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+});
+
+test('coming back from Discord connects the app and opens the alerts page', async () => {
+  let sent: unknown;
+  let recipient: string | null = null;
+  const app = { application_id: '123456', failure: null };
+  fakeServer({
+    ...noHistory,
+    'GET /api/alerts/setup': () => json({ ...nothingSet, discord_app: { ...app, recipient } }),
+    'PUT /api/alerts/channels/discord_app/recipient': (body) => {
+      sent = body;
+      recipient = 'alice.example';
+      return json({});
+    },
+  });
+  open('/alerts/discord?code=abc&state=xyz');
+
+  expect(await screen.findByText('Alerts are sent by Discord message')).toBeTruthy();
+  expect(screen.getByText('alice.example')).toBeTruthy();
+  expect(sent).toEqual({ code: 'abc', state: 'xyz' });
+});
+
+test('refusing the app on Discord is explained and sends nothing', async () => {
+  const calls = fakeServer({});
+  open('/alerts/discord?error=access_denied&error_description=The+user+said+no');
+
+  expect((await screen.findByRole('alert')).textContent).toContain('The user said no');
+  expect(screen.getByRole('link', { name: 'Back to Alerts' })).toBeTruthy();
+  expect(calls).toEqual([]);
 });

@@ -16,6 +16,7 @@ use serde_json::Value;
 #[derive(Clone)]
 pub struct DiscordRequest {
     pub path: String,
+    pub authorization: String,
     pub body: Value,
 }
 
@@ -54,11 +55,15 @@ impl FakeDiscord {
         self.requests.lock().unwrap().clone()
     }
 
-    /// The first line of every message, without the formatting.
+    /// The first text of every message, without the formatting.
     pub fn headlines(&self) -> Vec<String> {
         let first_line = |request: &DiscordRequest| {
-            let content = request.body["content"].as_str().unwrap();
-            content.lines().next().unwrap().replace(['\\', '*'], "")
+            let text = &request.body["components"][0]["components"][0]["content"];
+            text.as_str()
+                .unwrap()
+                .replace(['\\', '#'], "")
+                .trim()
+                .to_owned()
         };
 
         self.requests().iter().map(first_line).collect()
@@ -76,12 +81,17 @@ fn answer_request(
         return;
     }
     let mut length = 0;
+    let mut authorization = String::new();
     loop {
         let mut line = String::new();
         reader.read_line(&mut line).unwrap();
-        let line = line.trim().to_lowercase();
+        let original = line.trim().to_owned();
+        let line = original.to_lowercase();
         if line.is_empty() {
             break;
+        }
+        if line.starts_with("authorization:") {
+            authorization = original["authorization:".len()..].trim().to_owned();
         }
         if let Some(value) = line.strip_prefix("content-length:") {
             length = value.trim().parse().unwrap();
@@ -90,10 +100,18 @@ fn answer_request(
     let mut body = vec![0; length];
     reader.read_exact(&mut body).unwrap();
 
-    let (status, text) = answer.lock().unwrap().clone();
+    let (status, mut text) = answer.lock().unwrap().clone();
+    let path = first.split(' ').nth(1).unwrap().to_owned();
+    if status == 200 {
+        text = success_for(&path).to_owned();
+    }
+    // The sign-in sends a form and reading has no body, so those are kept as text.
+    let body = serde_json::from_slice(&body)
+        .unwrap_or_else(|_| Value::String(String::from_utf8(body).unwrap()));
     requests.lock().unwrap().push(DiscordRequest {
-        path: first.split(' ').nth(1).unwrap().to_owned(),
-        body: serde_json::from_slice(&body).unwrap(),
+        path,
+        authorization,
+        body,
     });
     write!(
         stream,
@@ -101,6 +119,15 @@ fn answer_request(
         text.len()
     )
     .unwrap();
+}
+
+fn success_for(path: &str) -> &'static str {
+    match path {
+        "/api/v10/oauth2/token" => r#"{"access_token": "user-access"}"#,
+        "/api/v10/users/@me" => r#"{"id": "42", "username": "alice.example"}"#,
+        "/api/v10/users/@me/channels" => r#"{"id": "77"}"#,
+        _ => "{}",
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]

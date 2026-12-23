@@ -1,42 +1,81 @@
 use homepanel_protocol::areas::alerts::AlertEvent;
+use serde_json::{Value, json};
 
 const TITLE_CHARACTERS: usize = 200;
 const DETAIL_CHARACTERS: usize = 700;
+const IS_COMPONENTS_V2: u32 = 1 << 15;
+const TEXT_DISPLAY: u8 = 10;
+const SEPARATOR: u8 = 14;
+const CONTAINER: u8 = 17;
 /// Everything Discord reads as formatting, a link or a mention.
 const DISCORD_SYNTAX: &str = "\\*_~`|[]()<>#@:-";
+
+/// Decides the colour on Discord. The words always say the same.
+#[derive(Clone, Copy, Debug)]
+pub enum Tone {
+    Problem,
+    Good,
+    Notice,
+}
+
+impl From<AlertEvent> for Tone {
+    fn from(event: AlertEvent) -> Self {
+        match event {
+            AlertEvent::Started => Self::Problem,
+            AlertEvent::Ended => Self::Good,
+            AlertEvent::SignIn => Self::Notice,
+        }
+    }
+}
 
 /// What one alert says. The words come from system data, so they are cleaned here once.
 #[derive(Clone, Debug)]
 pub struct Message {
     pub at: i64,
+    pub tone: Tone,
     pub headline: String,
     pub detail: String,
     pub server_name: String,
 }
 
 impl Message {
-    pub fn new(at: i64, headline: &str, detail: &str, server_name: &str) -> Self {
+    pub fn new(at: i64, tone: Tone, headline: &str, detail: &str, server_name: &str) -> Self {
         Self {
             at,
+            tone,
             headline: shorten(&single_line(headline), TITLE_CHARACTERS),
             detail: shorten(&printable(detail), DETAIL_CHARACTERS),
             server_name: single_line(server_name),
         }
     }
 
-    pub fn for_discord(&self) -> String {
-        let mut text = format!(
-            "**{}**\n{}, <t:{}:f>",
-            escape(&self.headline),
+    /// The body of a message made of Discord's components, version 2.
+    pub fn for_discord(&self) -> Value {
+        let mut parts = vec![text_display(&format!("### {}", escape(&self.headline)))];
+        if !self.detail.is_empty() {
+            parts.push(text_display(&escape(&self.detail)));
+        }
+        parts.push(json!({ "type": SEPARATOR }));
+        parts.push(text_display(&format!(
+            "-# {}, <t:{}:f>",
             escape(&self.server_name),
             self.at
-        );
-        if !self.detail.is_empty() {
-            text.push('\n');
-            text.push_str(&escape(&self.detail));
-        }
+        )));
+        let accent_color = match self.tone {
+            Tone::Problem => 0xE5_48_4D,
+            Tone::Good => 0x30_A4_6C,
+            Tone::Notice => 0x35_57_D6,
+        };
 
-        text
+        json!({
+            "flags": IS_COMPONENTS_V2,
+            "allowed_mentions": { "parse": [] },
+            "components": [{
+                "type": CONTAINER,
+                "accent_color": accent_color,
+                "components": parts,
+            }],
+        })
     }
 
     pub fn subject(&self) -> String {
@@ -87,6 +126,10 @@ pub fn shorten(text: &str, limit: usize) -> String {
     let mut short: String = text.chars().take(limit).collect();
     short.push_str("...");
     short
+}
+
+fn text_display(content: &str) -> Value {
+    json!({ "type": TEXT_DISPLAY, "content": content })
 }
 
 fn escape(text: &str) -> String {

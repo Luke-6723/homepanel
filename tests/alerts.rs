@@ -26,8 +26,8 @@ use homepanel_protocol::{
     areas::{
         AreaRequest, AreaResponse,
         alerts::{
-            Alert, AlertEvent, Channel, DeliveryStatus, EmailChange, EmailSettings, MailSecurity,
-            Request, Response, Rules, RulesChange, Setup, Thresholds,
+            Alert, AlertEvent, Channel, DeliveryStatus, DiscordAppChange, EmailChange,
+            EmailSettings, MailSecurity, Request, Response, Rules, RulesChange, Setup, Thresholds,
         },
     },
 };
@@ -109,7 +109,7 @@ impl Panel {
             panic!("expected the setup");
         };
 
-        setup
+        *setup
     }
 
     async fn set_webhook(&self) {
@@ -220,6 +220,23 @@ fn edit_database(folder: &Path, sql: &str) {
     connection.execute_batch(sql).unwrap();
 }
 
+/// The database for a panel that starts again. It is a copy, because the background work
+/// of the old panel goes on in this process and would send the same messages.
+fn copy_database(folder: &Path, changes: &str) -> TempDir {
+    let copy = TempDir::new().unwrap();
+    let connection = Connection::open(folder.join("test.db")).unwrap();
+    connection.busy_timeout(Duration::from_secs(5)).unwrap();
+    connection
+        .execute(
+            "VACUUM INTO ?1",
+            [copy.path().join("test.db").to_str().unwrap()],
+        )
+        .unwrap();
+    edit_database(copy.path(), changes);
+
+    copy
+}
+
 /// Long enough for work that should not happen to happen anyway.
 async fn settle() {
     time::sleep(Duration::from_millis(300)).await;
@@ -318,7 +335,7 @@ async fn a_failed_delivery_is_kept_retried_in_order_and_hides_the_webhook() {
     drop(panel);
 
     // The wait grows with every failure, also across a restart.
-    edit_database(
+    let folder = copy_database(
         folder.path(),
         "UPDATE alert_deliveries SET next_attempt_at = 0",
     );
@@ -331,7 +348,7 @@ async fn a_failed_delivery_is_kept_retried_in_order_and_hides_the_webhook() {
     drop(panel);
 
     discord.answer_with(200, "{}");
-    edit_database(
+    let folder = copy_database(
         folder.path(),
         "UPDATE alert_deliveries SET next_attempt_at = 0",
     );
@@ -364,7 +381,7 @@ async fn a_message_is_given_up_after_a_day() {
         .history_when(|alerts| alerts.first().is_some_and(|a| a.deliveries[0].attempts > 0))
         .await;
     drop(panel);
-    edit_database(
+    let folder = copy_database(
         folder.path(),
         "UPDATE alerts SET at = at - 86400; UPDATE alert_deliveries SET next_attempt_at = 0",
     );
@@ -414,14 +431,160 @@ async fn system_text_can_neither_mention_nor_format_on_discord() {
     panel.history_when(all_sent(1)).await;
 
     let request = &discord.requests()[0];
-    let content = request.body["content"].as_str().unwrap();
-    assert_eq!(request.path, format!("/api/webhooks/123/{TOKEN}?wait=true"));
+    assert_eq!(
+        request.path,
+        format!("/api/webhooks/123/{TOKEN}?wait=true&with_components=true")
+    );
     assert_eq!(
         request.body["allowed_mentions"]["parse"],
         serde_json::json!([])
     );
-    assert!(content.contains(r"\@everyone \[x\]\(https\://example.com\) \# big"));
-    assert!(content.chars().count() <= 2000);
+    assert_eq!(request.body["flags"], 1 << 15);
+    assert!(request.body["content"].is_null());
+    let container = &request.body["components"][0];
+    assert_eq!(container["type"], 17);
+    let texts: Vec<_> = container["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|part| part["content"].as_str())
+        .collect();
+    assert!(texts[0].contains(r"\@everyone \[x\]\(https\://example.com\) \# big"));
+    let length: usize = texts.iter().map(|text| text.chars().count()).sum();
+    assert!(length <= 4000);
+}
+
+const APP_SECRET: &str = "app-secret-value";
+const BOT_TOKEN: &str = "bot-token.value";
+
+fn app_change(application_id: &str, secrets: Option<(&str, &str)>) -> Request {
+    let secret = |text: &str| SecretText::new(text.to_owned());
+    Request::SaveDiscordApp(DiscordAppChange {
+        application_id: application_id.to_owned(),
+        client_secret: secrets.map(|(client_secret, _)| secret(client_secret)),
+        bot_token: secrets.map(|(_, bot_token)| secret(bot_token)),
+    })
+}
+
+fn finish(state: &str) -> Request {
+    Request::FinishDiscordSignIn {
+        code: SecretText::new("one-time-code".to_owned()),
+        state: state.to_owned(),
+    }
+}
+
+async fn begin_sign_in(panel: &Panel) -> String {
+    let request = Request::BeginDiscordSignIn {
+        return_address: "https://panel.example.com/alerts/discord".to_owned(),
+    };
+    let Response::SignInAddress(address) = panel.ask(request).await.unwrap() else {
+        panic!("expected an address");
+    };
+
+    address
+}
+
+fn state_of(address: &str) -> &str {
+    let (_, rest) = address.split_once("&state=").unwrap();
+
+    rest.split('&').next().unwrap()
+}
+
+#[tokio::test]
+async fn signing_in_with_discord_sends_alerts_as_direct_messages() {
+    let folder = TempDir::new().unwrap();
+    let discord = FakeDiscord::start();
+    let panel = Panel::with_discord(folder.path(), &discord);
+    panel
+        .ask(app_change("123456", Some((APP_SECRET, BOT_TOKEN))))
+        .await
+        .unwrap();
+    settle().await;
+    assert_eq!(panel.own_problems()[0].kind, ProblemKind::NoAlertChannel);
+
+    let address = begin_sign_in(&panel).await;
+    assert!(address.contains("client_id=123456&scope=identify%20applications.commands"));
+    assert!(address.contains("integration_type=1"));
+    assert!(address.ends_with("redirect_uri=https%3A%2F%2Fpanel.example.com%2Falerts%2Fdiscord"));
+    panel.ask(finish(state_of(&address))).await.unwrap();
+
+    let app = panel.setup().await.discord_app.unwrap();
+    assert_eq!(app.recipient.as_deref(), Some("alice.example"));
+    let requests = discord.requests();
+    let form = requests[0].body.as_str().unwrap();
+    assert!(form.contains("code=one-time-code") && form.contains("client_secret=app-secret-value"));
+    assert_eq!(requests[1].authorization, "Bearer user-access");
+    assert_eq!(requests[2].authorization, format!("Bot {BOT_TOKEN}"));
+    assert_eq!(requests[2].body["recipient_id"], "42");
+
+    panel
+        .problems
+        .publish("services", vec![failed_unit("a.service")]);
+    panel.history_when(all_sent(1)).await;
+    let message = &discord.requests()[3];
+    assert_eq!(message.path, "/api/v10/channels/77/messages");
+    assert_eq!(message.authorization, format!("Bot {BOT_TOKEN}"));
+    assert_eq!(message.body["flags"], 1 << 15);
+}
+
+#[tokio::test]
+async fn a_discord_sign_in_works_once_and_only_with_its_own_state() {
+    let folder = TempDir::new().unwrap();
+    let discord = FakeDiscord::start();
+    let panel = Panel::with_discord(folder.path(), &discord);
+    panel
+        .ask(app_change("123456", Some((APP_SECRET, BOT_TOKEN))))
+        .await
+        .unwrap();
+
+    assert!(panel.ask(finish("")).await.is_err());
+    let address = begin_sign_in(&panel).await;
+    assert!(panel.ask(finish("other")).await.is_err());
+    assert_eq!(discord.requests().len(), 0);
+    assert!(panel.ask(finish(state_of(&address))).await.is_ok());
+    assert!(panel.ask(finish(state_of(&address))).await.is_err());
+}
+
+#[tokio::test]
+async fn app_secrets_are_kept_for_the_same_app_and_never_shown() {
+    let folder = TempDir::new().unwrap();
+    let discord = FakeDiscord::start();
+    let panel = Panel::with_discord(folder.path(), &discord);
+    assert!(panel.ask(app_change("123456", None)).await.is_err());
+    assert!(
+        panel
+            .ask(app_change("not a number", Some((APP_SECRET, BOT_TOKEN))))
+            .await
+            .is_err()
+    );
+    assert!(
+        panel
+            .ask(app_change("123456", Some((APP_SECRET, "a\r\nX: y"))))
+            .await
+            .is_err()
+    );
+    panel
+        .ask(app_change("123456", Some((APP_SECRET, BOT_TOKEN))))
+        .await
+        .unwrap();
+    assert!(panel.ask(app_change("123456", None)).await.is_ok());
+    assert!(panel.ask(app_change("654321", None)).await.is_err());
+
+    let refusal = format!(
+        r#"{{"error": "invalid_client", "error_description": "Bad {APP_SECRET} {BOT_TOKEN}"}}"#
+    );
+    discord.answer_with(401, &refusal);
+    let address = begin_sign_in(&panel).await;
+    let error = panel.ask(finish(state_of(&address))).await.unwrap_err();
+    let AgentError::ToolFailed { detail, .. } = error else {
+        panic!("expected the error of Discord, got {error:?}");
+    };
+    assert_eq!(
+        detail,
+        "Discord answered with status 401: Bad (hidden) (hidden)"
+    );
+    let seen = serde_json::to_string(&panel.setup().await).unwrap();
+    assert!(!seen.contains(APP_SECRET) && !seen.contains(BOT_TOKEN));
 }
 
 #[tokio::test]
