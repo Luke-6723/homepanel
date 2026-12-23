@@ -6,7 +6,7 @@ import { beforeEach, expect, test } from 'vitest';
 import { LogsPage } from '../../web/src/areas/logs/LogsPage';
 import { canFollow, readFilter, toQuery } from '../../web/src/areas/logs/filter';
 import { fakeServer, json } from './fakeServer';
-import { FakeStream, fakeStreams, streamTo } from './fakeStream';
+import { FakeStream, fakeStreams, waitForStream } from './fakeStream';
 
 const NOW = 1_700_000_000;
 
@@ -97,7 +97,7 @@ test('following adds new entries on top and stops when it is turned off', async 
   await screen.findByText('message 1');
 
   await user.click(screen.getByLabelText(/Follow live/));
-  const stream = streamTo('/logs/live');
+  const stream = await waitForStream('/logs/live');
   expect(stream.address).toBe('/logs/live?from=1');
   stream.say([entry('2'), entry('3')]);
   expect(messages()).toEqual(['message 3', 'message 2', 'message 1']);
@@ -106,5 +106,5 @@ test('following adds new entries on top and stops when it is turned off', async 
   expect(FakeStream.all).toEqual([]);
 
   await user.click(screen.getByLabelText(/Follow live/));
-  expect(streamTo('/logs/live').address).toBe('/logs/live?from=3');
+  expect((await waitForStream('/logs/live')).address).toBe('/logs/live?from=3');
 });

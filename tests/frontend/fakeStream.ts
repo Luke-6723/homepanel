@@ -1,4 +1,4 @@
-import { act } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 
 /** Stands in for the server's end of one live stream. */
@@ -57,4 +57,9 @@ export function streamTo(path: string): FakeStream {
   }
 
   return stream;
+}
+
+/** Waits, because a page connects just after its first text is on the screen. */
+export async function waitForStream(path: string): Promise<FakeStream> {
+  return waitFor(() => streamTo(path));
 }

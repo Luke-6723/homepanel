@@ -6,7 +6,7 @@ import { beforeEach, expect, test } from 'vitest';
 import { App } from '../../web/src/App';
 import { movePoint, percentAt } from '../../web/src/areas/cooling/curve';
 import { fakeServer, json, refusal, session } from './fakeServer';
-import { fakeStreams, streamTo } from './fakeStream';
+import { fakeStreams, waitForStream } from './fakeStream';
 
 const curve = [
   { celsius: 45, percent: 30 },
@@ -70,7 +70,7 @@ async function open(message: unknown): Promise<void> {
     </MemoryRouter>,
   );
   await screen.findByRole('heading', { name: 'Temperature and fan speed' });
-  streamTo('/cooling/live').say(message);
+  (await waitForStream('/cooling/live')).say(message);
 }
 
 function heading(): string | null {
