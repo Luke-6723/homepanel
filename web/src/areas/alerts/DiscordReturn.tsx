@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { PageTitle } from '../../components/PageTitle';
@@ -47,15 +47,10 @@ export function DiscordReturn(): ReactNode {
 
   return (
     <>
-      <PageTitle area="Alerts">Connecting to Discord</PageTitle>
+      <PageTitle area="Alerts" title="Connecting to Discord" back="/alerts" />
       {error === null && <p role="status">Working</p>}
       {error !== null && (
-        <>
-          <ErrorNotice error={error} />
-          <Link className="standalone-link" to="/alerts" replace>
-            Back to Alerts
-          </Link>
-        </>
+        <ErrorNotice error={error} />
       )}
     </>
   );

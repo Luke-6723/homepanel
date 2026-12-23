@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import type { ReactNode, SubmitEvent } from 'react';
+import type { ReactNode } from 'react';
 
-import { ErrorNotice } from '../../components/ErrorNotice';
+import { FormCard } from '../../components/FormCard';
 import { saveRules } from './api';
 import type { Rules, Setup, Thresholds } from './api';
 import { useAction } from './useAction';
@@ -53,8 +53,7 @@ export function RulesForm({ setup, onChanged }: { setup: Setup; onChanged: () =>
   const [limits, setLimits] = useState(() => toText(setup.thresholds));
   const action = useAction(onChanged);
 
-  const save = (event: SubmitEvent<HTMLFormElement>): void => {
-    event.preventDefault();
+  const save = (): void => {
     const thresholds = {
       disk_used_percent: Number(limits.disk_used_percent),
       disk_celsius: Number(limits.disk_celsius),
@@ -64,11 +63,17 @@ export function RulesForm({ setup, onChanged }: { setup: Setup; onChanged: () =>
   };
 
   return (
-    <form className="panel" onSubmit={save}>
-      <h2 id="rules-heading">Send an alert when</h2>
-      <div role="group" aria-labelledby="rules-heading">
+    <FormCard
+      title="Send an alert when"
+      action="Save"
+      error={action.error}
+      isBusy={action.isBusy}
+      status={action.message}
+      onSubmit={save}
+    >
+      <div role="group" aria-label="Send an alert when">
         {rules.map((rule) => (
-          <div key={rule.key} className="alert-rule">
+          <div key={rule.key}>
             <label className="choice">
               <input
                 type="checkbox"
@@ -82,9 +87,10 @@ export function RulesForm({ setup, onChanged }: { setup: Setup; onChanged: () =>
               {rule.name}
             </label>
             {rule.limits.map((limit) => (
-              <label key={limit.key} className="alert-limit">
+              <label key={limit.key} className="mb-2 ml-7.5 flex-row items-center justify-between gap-3 font-normal">
                 {limit.name}
                 <input
+                  className="w-23"
                   type="number"
                   inputMode="numeric"
                   name={limit.key}
@@ -103,17 +109,10 @@ export function RulesForm({ setup, onChanged }: { setup: Setup; onChanged: () =>
           </div>
         ))}
       </div>
-      <p className="secondary">
+      <p className="text-sm text-muted-foreground">
         You get one message when a problem starts and one when it ends. Overview uses the same
         limits, also for alerts that are off.
       </p>
-      {action.error !== null && <ErrorNotice error={action.error} />}
-      <div className="row">
-        <button type="submit" className="primary" aria-disabled={action.isBusy}>
-          Save
-        </button>
-        <span role="status">{action.message}</span>
-      </div>
-    </form>
+    </FormCard>
   );
 }

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { Notice } from '../../components/Notice';
+import { Button } from '../../components/ui/button';
 import { repair } from './api';
 import type { Setup } from './api';
 import { useChange } from './useChange';
@@ -25,59 +27,58 @@ export function Notices({ setup, onChange }: NoticesProps): ReactNode {
   return (
     <>
       {(isDown || isChanged) && (
-        <div className="notice" role="alert">
-          <div className="notice-text">
-            {isDown && (
+        <Notice
+          variant="error"
+          role="alert"
+          action={
+            <Button size="sm" aria-disabled={isBusy} onClick={putBack}>
+              {isChanged && 'Put back'}
+              {!isChanged && 'Start again'}
+            </Button>
+          }
+        >
+          {isDown && (
+            <p>
+              The WireGuard interface {setup.interface} should be up, but it is not. Devices cannot
+              connect.
+            </p>
+          )}
+          {isChanged && (
+            <>
               <p>
-                The WireGuard interface {setup.interface} should be up, but it is not. Devices
-                cannot connect.
+                The files of {setup.interface} are not homepanel&apos;s version. They were changed
+                outside homepanel, or could not be written. Until you put homepanel&apos;s version
+                back, you can only revoke devices or turn remote access off. Keys are hidden.
               </p>
-            )}
-            {isChanged && (
-              <>
-                <p>
-                  The files of {setup.interface} are not homepanel&apos;s version. They were changed
-                  outside homepanel, or could not be written. Until you put homepanel&apos;s
-                  version back, you can only revoke devices or turn remote access off. Keys are
-                  hidden.
-                </p>
-                <pre>{setup.outside_change}</pre>
-              </>
-            )}
-          </div>
-          <button type="button" aria-disabled={isBusy} onClick={putBack}>
-            {isChanged && 'Put back'}
-            {!isChanged && 'Start again'}
-          </button>
-        </div>
+              <pre className="mt-2">{setup.outside_change}</pre>
+            </>
+          )}
+        </Notice>
       )}
       {error !== null && <ErrorNotice error={error} />}
       {setup.proxy === 'closed' && (
-        <div className="hint">
-          <span className="tag warning">Panel not reachable</span>
+        <Notice title="Panel not reachable">
           <p>
             nginx does not let VPN devices open homepanel itself yet. Run the homepanel installer
             again with its nginx options. Other services on this server are not affected.
           </p>
-        </div>
+        </Notice>
       )}
       {setup.proxy === 'no_nginx' && (
-        <div className="hint">
-          <span className="tag">Reverse proxy</span>
+        <Notice variant="info" title="Reverse proxy">
           <p>
             To open homepanel over the VPN, let {setup.networks.join(' and ')} in at your reverse
             proxy.
           </p>
-        </div>
+        </Notice>
       )}
       {setup.is_ufw_enabled && (
-        <div className="hint">
-          <span className="tag warning">Firewall is on</span>
+        <Notice title="Firewall is on">
           <p>
             Ubuntu&apos;s firewall, ufw, is on. It must let in UDP port{' '}
             {String(setup.endpoint.port)}, and what comes in on {setup.interface}.
           </p>
-        </div>
+        </Notice>
       )}
     </>
   );

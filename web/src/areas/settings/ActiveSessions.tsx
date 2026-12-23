@@ -3,7 +3,12 @@ import type { ReactNode } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { ResourceView } from '../../components/ResourceView';
+import { Section } from '../../components/Section';
 import { Time } from '../../components/Time';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { CardPanel } from '../../components/ui/card';
+import { Table, TableCell, TableHead, TableRow, TableRowHead } from '../../components/ui/table';
 import { endSession, fetchActiveSessions, signOut, toApiError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
 import type { ActiveSession } from '../../lib/schemas';
@@ -20,32 +25,32 @@ function SessionRow({ session, onEnd }: SessionRowProps): ReactNode {
   };
 
   return (
-    <tr>
-      <th scope="row">
+    <TableRow>
+      <TableRowHead>
         {session.username}
-        <span className="secondary line">From {session.client_address}</span>
-        {session.is_current && <span className="tag">This session</span>}
-      </th>
-      <td>
+        <span className="block font-normal text-muted-foreground">From {session.client_address}</span>
+        {session.is_current && <Badge>This session</Badge>}
+      </TableRowHead>
+      <TableCell>
         <Time at={session.last_used_at} />
-      </td>
-      <td className="action">
+      </TableCell>
+      <TableCell className="text-right">
         {session.is_current && (
-          <button type="button" onClick={end}>
+          <Button size="sm" onClick={end}>
             Sign out
-          </button>
+          </Button>
         )}
         {!session.is_current && (
-          <button
-            type="button"
+          <Button
+            size="sm"
             aria-label={`End the session of ${session.username} from ${session.client_address}`}
             onClick={end}
           >
             End
-          </button>
+          </Button>
         )}
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -76,20 +81,22 @@ export function ActiveSessions(): ReactNode {
   };
 
   return (
-    <section>
-      <h2 ref={heading} tabIndex={-1}>
-        Active sessions
-      </h2>
-      <p role="status">{message}</p>
-      {error !== null && <ErrorNotice error={error} />}
+    <Section title="Active sessions" headingRef={heading} status={message}>
+      {error !== null && (
+        <CardPanel>
+          <ErrorNotice error={error} />
+        </CardPanel>
+      )}
       <ResourceView resource={sessions}>
         {(loaded) => (
-          <table>
+          <Table>
             <thead>
               <tr>
-                <th scope="col">User</th>
-                <th scope="col">Last used</th>
-                <th scope="col">Action</th>
+                <TableHead>User</TableHead>
+                <TableHead>Last used</TableHead>
+                <TableHead>
+                  <span className="visually-hidden">Actions</span>
+                </TableHead>
               </tr>
             </thead>
             <tbody>
@@ -97,9 +104,9 @@ export function ActiveSessions(): ReactNode {
                 <SessionRow key={session.id} session={session} onEnd={end} />
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </ResourceView>
-    </section>
+    </Section>
   );
 }

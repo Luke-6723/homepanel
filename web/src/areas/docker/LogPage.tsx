@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { PageTitle } from '../../components/PageTitle';
+import { Button } from '../../components/ui/button';
 import { ApiError, fetchSession } from '../../lib/api';
 import { streamUrl } from '../../lib/useLive';
 import { logsPath, readLogMessage } from './api';
@@ -42,16 +43,16 @@ function FollowedLog({ container, onAgain }: { container: string; onAgain: () =>
   return (
     <>
       {error !== null && <ErrorNotice error={error} />}
-      <div className="row">
+      <div className="flex flex-wrap items-center gap-3">
         <p role="status">
           {hasEnded && 'The log has ended, because the container stopped or the connection was lost.'}
           {!hasEnded && lines.length === 0 && 'Nothing in the log yet. New lines appear here.'}
           {!hasEnded && lines.length > 0 && 'Following. New lines appear at the end.'}
         </p>
         {hasEnded && (
-          <button type="button" onClick={onAgain}>
+          <Button onClick={onAgain}>
             Follow again
-          </button>
+          </Button>
         )}
       </div>
       {lines.length > 0 && <OutputBox label={`Log of ${container}`} text={lines.join('\n')} />}
@@ -65,10 +66,7 @@ export function LogPage(): ReactNode {
 
   return (
     <>
-      <PageTitle area="Docker">Log of {name}</PageTitle>
-      <Link className="standalone-link" to="/docker">
-        Back to Docker
-      </Link>
+      <PageTitle area="Docker" title={`Log of ${name}`} back="/docker" />
       <FollowedLog
         key={`${name} ${String(attempt)}`}
         container={name}

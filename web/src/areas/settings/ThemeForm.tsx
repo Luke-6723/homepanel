@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { Section } from '../../components/Section';
+import { CardPanel } from '../../components/ui/card';
 import { changeSettings, toApiError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
 import type { Theme } from '../../lib/schemas';
@@ -55,9 +57,9 @@ export function ThemeForm({ savedTheme }: { savedTheme: Theme }): ReactNode {
   };
 
   return (
-    <form className="panel">
-      <h2 id="theme-heading">Theme</h2>
-      <div role="radiogroup" aria-labelledby="theme-heading">
+    <Section title="Theme">
+      <CardPanel className="flex flex-col gap-3">
+      <div role="radiogroup" aria-label="Theme">
         {themes.map((option) => (
           <label key={option.value} className="choice">
             <input
@@ -74,6 +76,7 @@ export function ThemeForm({ savedTheme }: { savedTheme: Theme }): ReactNode {
         ))}
       </div>
       {error !== null && <ErrorNotice error={error} />}
-    </form>
+      </CardPanel>
+    </Section>
   );
 }

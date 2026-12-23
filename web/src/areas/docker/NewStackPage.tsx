@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import type { ReactNode, SubmitEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router';
 
-import { ErrorNotice } from '../../components/ErrorNotice';
 import { PageTitle } from '../../components/PageTitle';
+import { FormCard } from '../../components/FormCard';
 import { createStack, setStacksFolder } from './api';
 import { useAction } from './useAction';
 import { fromEdited, VariablesEditor } from './VariablesEditor';
@@ -22,8 +22,7 @@ function FolderForm({ folder }: { folder: string }): ReactNode {
   const [isSaved, setIsSaved] = useState(false);
   const { error, isBusy, run } = useAction();
 
-  const save = (event: SubmitEvent<HTMLFormElement>): void => {
-    event.preventDefault();
+  const save = (): void => {
     setIsSaved(false);
     run(async () => {
       await setStacksFolder(path);
@@ -32,8 +31,14 @@ function FolderForm({ folder }: { folder: string }): ReactNode {
   };
 
   return (
-    <form className="panel" onSubmit={save}>
-      <h2>Folder for new stacks</h2>
+    <FormCard
+      title="Folder for new stacks"
+      action="Save folder"
+      error={error}
+      isBusy={isBusy}
+      status={isSaved && 'Saved'}
+      onSubmit={save}
+    >
       <label>
         Folder
         <input
@@ -48,18 +53,11 @@ function FolderForm({ folder }: { folder: string }): ReactNode {
           }}
         />
       </label>
-      <p id="folder-help" className="secondary">
+      <p id="folder-help" className="text-sm text-muted-foreground">
         Each new stack gets a folder of its own in here. Stacks that exist already stay where they
         are.
       </p>
-      {error !== null && <ErrorNotice error={error} />}
-      <div className="row">
-        <button type="submit" aria-disabled={isBusy}>
-          Save folder
-        </button>
-        <span role="status">{isSaved && 'Saved'}</span>
-      </div>
-    </form>
+    </FormCard>
   );
 }
 
@@ -70,8 +68,7 @@ export function NewStackPage({ folder }: { folder: string }): ReactNode {
   const [variables, setVariables] = useState<EditedVariable[]>([]);
   const { error, isBusy, run } = useAction();
 
-  const create = (event: SubmitEvent<HTMLFormElement>): void => {
-    event.preventDefault();
+  const create = (): void => {
     run(async () => {
       const created = await createStack(name, text, fromEdited(variables));
       await navigate(`/docker/stacks/${created}`);
@@ -80,11 +77,15 @@ export function NewStackPage({ folder }: { folder: string }): ReactNode {
 
   return (
     <>
-      <PageTitle area="Docker">New stack</PageTitle>
-      <Link className="standalone-link" to="/docker">
-        Back to Docker
-      </Link>
-      <form className="panel" onSubmit={create}>
+      <PageTitle area="Docker" title="New stack" back="/docker" />
+      <FormCard
+        title="Stack"
+        action="Create stack"
+        error={error}
+        isBusy={isBusy}
+        status="It is checked first, and does not start yet."
+        onSubmit={create}
+      >
         <label>
           Name
           <input
@@ -102,13 +103,13 @@ export function NewStackPage({ folder }: { folder: string }): ReactNode {
             }}
           />
         </label>
-        <p id="name-help" className="secondary">
+        <p id="name-help" className="text-sm text-muted-foreground">
           Lower case letters, digits, - and _. The files go in {folder}/{name || 'NAME'}.
         </p>
         <label>
           Compose file
           <textarea
-            className="docker-code"
+            className="h-105 w-full resize-y py-2.5 font-mono text-[13px] leading-normal"
             required
             spellCheck={false}
             autoCapitalize="none"
@@ -118,20 +119,13 @@ export function NewStackPage({ folder }: { folder: string }): ReactNode {
             }}
           />
         </label>
-        <h2>Environment values</h2>
-        <p className="secondary">
+        <h3 className="mt-2 text-sm font-semibold">Environment values</h3>
+        <p className="text-sm text-muted-foreground">
           For passwords and other values that should not be in the compose file. Use one there as{' '}
           {'${NAME}'}.
         </p>
         <VariablesEditor variables={variables} onChange={setVariables} />
-        {error !== null && <ErrorNotice error={error} />}
-        <div className="row">
-          <button type="submit" className="primary" aria-disabled={isBusy}>
-            Create stack
-          </button>
-          <span className="secondary">It is checked first, and does not start yet.</span>
-        </div>
-      </form>
+      </FormCard>
       <FolderForm folder={folder} />
     </>
   );

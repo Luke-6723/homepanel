@@ -1,9 +1,16 @@
+import { Plus, Smartphone, Unplug } from 'lucide-react';
 import { useRef, useState } from 'react';
-import type { ReactNode, SubmitEvent } from 'react';
+import type { ReactNode } from 'react';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { ErrorNotice } from '../../components/ErrorNotice';
+import { EmptyState } from '../../components/EmptyState';
+import { FormDialog } from '../../components/FormDialog';
+import { Section } from '../../components/Section';
 import { Time } from '../../components/Time';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { ActionMenu, MenuItem } from '../../components/ui/menu';
+import { Table, TableCell, TableHead, TableRow, TableRowHead } from '../../components/ui/table';
 import { NewDeviceDialog } from './NewDeviceDialog';
 import { addDevice, revokeDevice } from './api';
 import type { Device } from './api';
@@ -26,8 +33,8 @@ function LastContact({ device }: { device: Device }): ReactNode {
 
   return (
     <>
-      {device.is_connected && <span className="tag">Connected</span>}
-      <span className="line">
+      {device.is_connected && <Badge variant="success">Connected</Badge>}
+      <span className="block">
         <Time at={device.last_contact} />
       </span>
     </>
@@ -36,48 +43,60 @@ function LastContact({ device }: { device: Device }): ReactNode {
 
 function DeviceRow({ device, onRevoke }: { device: Device; onRevoke: () => void }): ReactNode {
   return (
-    <tr>
-      <th scope="row">
+    <TableRow>
+      <TableRowHead>
         {device.name}
-        <span className="secondary line">{device.addresses[0]}</span>
+        <span className="block font-normal text-muted-foreground">{device.addresses[0]}</span>
         {device.has_old_endpoint && (
           <>
-            <span className="tag warning">Old address</span>
-            <span className="secondary line">
+            <Badge variant="warning">Old address</Badge>
+            <span className="block font-normal text-muted-foreground">
               It still uses the earlier public address or port. Revoke it and add it again.
             </span>
           </>
         )}
-      </th>
-      <td>
+      </TableRowHead>
+      <TableCell>
         <LastContact device={device} />
-      </td>
-      <td className="action">
-        <button type="button" aria-label={`Revoke ${device.name}`} onClick={onRevoke}>
-          Revoke
-        </button>
-      </td>
-    </tr>
+      </TableCell>
+      <TableCell className="text-right">
+        <ActionMenu label={`Actions for ${device.name}`}>
+          <MenuItem variant="destructive" onClick={onRevoke}>
+            <Unplug />
+            Revoke
+          </MenuItem>
+        </ActionMenu>
+      </TableCell>
+    </TableRow>
   );
 }
 
-function AddDeviceForm({ onAdded }: { onAdded: (device: AddedDevice) => void }): ReactNode {
+interface AddDeviceDialogProps {
+  onAdded: (device: AddedDevice) => void;
+  onClose: () => void;
+}
+
+function AddDeviceDialog({ onAdded, onClose }: AddDeviceDialogProps): ReactNode {
   const [name, setName] = useState('');
   const [usesDns, setUsesDns] = useState(false);
   const { isBusy, error, run } = useChange();
 
-  const add = (event: SubmitEvent<HTMLFormElement>): void => {
-    event.preventDefault();
+  const add = (): void => {
     run(async () => {
       const config = await addDevice(name, usesDns);
       onAdded({ name: name.trim(), config });
-      setName('');
     });
   };
 
   return (
-    <form className="panel" onSubmit={add}>
-      <h2>Add a device</h2>
+    <FormDialog
+      title="Add a device"
+      action="Add device"
+      error={error}
+      isBusy={isBusy}
+      onSubmit={add}
+      onClose={onClose}
+    >
       <label>
         Name
         <input
@@ -102,23 +121,17 @@ function AddDeviceForm({ onAdded }: { onAdded: (device: AddedDevice) => void }):
         />
         Use this server for DNS
       </label>
-      <p className="secondary">
+      <p className="text-sm text-muted-foreground">
         For a server that runs its own DNS, so that names which only it knows work on the device.
       </p>
-      {error !== null && <ErrorNotice error={error} />}
-      <div className="row">
-        <button type="submit" className="primary" aria-disabled={isBusy}>
-          Add device
-        </button>
-        <span role="status">{isBusy && 'Adding'}</span>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
 export function Devices({ devices, onChange }: DevicesProps): ReactNode {
   const [added, setAdded] = useState<AddedDevice | null>(null);
   const [revoking, setRevoking] = useState<Device | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
   const [message, setMessage] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -133,21 +146,35 @@ export function Devices({ devices, onChange }: DevicesProps): ReactNode {
 
   return (
     <>
-      <section>
-        <h2 ref={heading} tabIndex={-1}>
-          Devices
-        </h2>
-        <p role="status">{message}</p>
+      <Section
+        title="Devices"
+        headingRef={heading}
+        status={message}
+        action={
+          <Button
+            variant="default"
+            onClick={() => {
+              setMessage('');
+              setIsAdding(true);
+            }}
+          >
+            <Plus />
+            Add device
+          </Button>
+        }
+      >
         {devices.length === 0 && (
-          <p className="secondary">No devices yet. Add your phone or laptop below.</p>
+          <EmptyState Icon={Smartphone}>No devices yet. Add your phone or laptop.</EmptyState>
         )}
         {devices.length > 0 && (
-          <table>
+          <Table>
             <thead>
               <tr>
-                <th scope="col">Device</th>
-                <th scope="col">Last contact</th>
-                <th scope="col">Action</th>
+                <TableHead>Device</TableHead>
+                <TableHead>Last contact</TableHead>
+                <TableHead className="w-16">
+                  <span className="visually-hidden">Actions</span>
+                </TableHead>
               </tr>
             </thead>
             <tbody>
@@ -162,16 +189,21 @@ export function Devices({ devices, onChange }: DevicesProps): ReactNode {
                 />
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
-      </section>
-      <AddDeviceForm
-        onAdded={(device) => {
-          setMessage('');
-          setAdded(device);
-          onChange();
-        }}
-      />
+      </Section>
+      {isAdding && (
+        <AddDeviceDialog
+          onAdded={(device) => {
+            setIsAdding(false);
+            setAdded(device);
+            onChange();
+          }}
+          onClose={() => {
+            setIsAdding(false);
+          }}
+        />
+      )}
       {added !== null && (
         <NewDeviceDialog
           name={added.name}

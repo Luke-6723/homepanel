@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { FormDialog } from '../../components/FormDialog';
 import { saveShare } from './api';
 import type { Samba, Share, ShareSettings } from './api';
-import { FormPanel } from './FormPanel';
 import { formatOther, parseOther } from './otherSettings';
 import { useSave } from './useSave';
 
@@ -30,10 +30,10 @@ interface ShareFormProps {
   /** Empty for a new share. */
   share: Share | null;
   onSaved: () => void;
-  onCancel: () => void;
+  onClose: () => void;
 }
 
-export function ShareForm({ samba, share, onSaved, onCancel }: ShareFormProps): ReactNode {
+export function ShareForm({ samba, share, onSaved, onClose }: ShareFormProps): ReactNode {
   const [name, setName] = useState(share?.name ?? '');
   const [settings, setSettings] = useState(share?.settings ?? newShare);
   const [other, setOther] = useState(formatOther(settings.other));
@@ -66,13 +66,13 @@ export function ShareForm({ samba, share, onSaved, onCancel }: ShareFormProps): 
   };
 
   return (
-    <FormPanel
+    <FormDialog
       title={title}
       action={action}
       error={save.error}
-      isSaving={save.isSaving}
+      isBusy={save.isSaving}
       onSubmit={submit}
-      onCancel={onCancel}
+      onClose={onClose}
     >
       {share === null && (
         <label>
@@ -126,7 +126,7 @@ export function ShareForm({ samba, share, onSaved, onCancel }: ShareFormProps): 
             }}
           />
         </label>
-        <p id="share-users-help" className="secondary">
+        <p id="share-users-help" className="text-sm text-muted-foreground">
           User names with spaces between them, and @ before a group. Empty means every user with a
           Samba password.
         </p>
@@ -150,6 +150,7 @@ export function ShareForm({ samba, share, onSaved, onCancel }: ShareFormProps): 
         <label>
           One on each line, like in smb.conf
           <textarea
+            className="min-h-28 resize-y py-2"
             autoCapitalize="none"
             spellCheck={false}
             placeholder="create mask = 0644"
@@ -160,10 +161,10 @@ export function ShareForm({ samba, share, onSaved, onCancel }: ShareFormProps): 
           />
         </label>
       </details>
-      <p className="secondary">
+      <p className="text-sm text-muted-foreground">
         The rights of the files themselves still apply. People who are connected now get the new
         settings when they connect again.
       </p>
-    </FormPanel>
+    </FormDialog>
   );
 }

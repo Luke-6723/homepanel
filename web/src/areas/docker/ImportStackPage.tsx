@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import type { ReactNode, SubmitEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import type { ReactNode } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 
-import { ErrorNotice } from '../../components/ErrorNotice';
 import { PageTitle } from '../../components/PageTitle';
+import { FormCard } from '../../components/FormCard';
 import { importStack } from './api';
 import { useAction } from './useAction';
 
@@ -13,8 +13,7 @@ export function ImportStackPage(): ReactNode {
   const [path, setPath] = useState(search.get('path') ?? '');
   const { error, isBusy, run } = useAction();
 
-  const start = (event: SubmitEvent<HTMLFormElement>): void => {
-    event.preventDefault();
+  const start = (): void => {
     run(async () => {
       const name = await importStack(path);
       await navigate(`/docker/stacks/${name}`);
@@ -23,11 +22,8 @@ export function ImportStackPage(): ReactNode {
 
   return (
     <>
-      <PageTitle area="Docker">Import a compose file</PageTitle>
-      <Link className="standalone-link" to="/docker">
-        Back to Docker
-      </Link>
-      <form className="panel" onSubmit={start}>
+      <PageTitle area="Docker" title="Import a compose file" back="/docker" />
+      <FormCard title="Compose file" action="Import" error={error} isBusy={isBusy} onSubmit={start}>
         <label>
           Full path on the server
           <input
@@ -42,15 +38,11 @@ export function ImportStackPage(): ReactNode {
             }}
           />
         </label>
-        <p id="path-help" className="secondary">
+        <p id="path-help" className="text-sm text-muted-foreground">
           The file stays where it is and is not changed. Containers that already run from it keep
           running.
         </p>
-        {error !== null && <ErrorNotice error={error} />}
-        <button type="submit" className="primary fit" aria-disabled={isBusy}>
-          Import
-        </button>
-      </form>
+      </FormCard>
     </>
   );
 }

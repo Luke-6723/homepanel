@@ -1,3 +1,4 @@
+import { Power, PowerOff } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -5,6 +6,11 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
+import { Button } from '../../components/ui/button';
+import { Table, TableCell, TableHead, TableRow, TableRowHead } from '../../components/ui/table';
+import { Section } from '../../components/Section';
+import { Badge } from '../../components/ui/badge';
+import { Card } from '../../components/ui/card';
 import { countOf } from '../../lib/format';
 import { useResource } from '../../lib/useResource';
 import { InstallSoftware } from '../updates/InstallSoftware';
@@ -56,35 +62,40 @@ function OtherInterfaces({ overview }: { overview: Overview }): ReactNode {
   }
 
   return (
-    <section>
-      <h2>Other WireGuard interfaces</h2>
-      <p className="secondary">Not managed by homepanel, which never changes them.</p>
-      <table>
+    <Section
+      title="Other WireGuard interfaces"
+      description="Not managed by homepanel, which never changes them."
+    >
+      <Table>
         <thead>
           <tr>
-            <th scope="col">Name</th>
-            <th scope="col">State</th>
+            <TableHead>Name</TableHead>
+            <TableHead>State</TableHead>
           </tr>
         </thead>
         <tbody>
           {overview.unmanaged.map((other) => (
-            <tr key={other.name}>
-              <th scope="row">{other.name}</th>
-              <td>
-                {other.is_up && 'Up'}
-                {!other.is_up && 'Not up'}
-              </td>
-            </tr>
+            <TableRow key={other.name}>
+              <TableRowHead>{other.name}</TableRowHead>
+              <TableCell>
+                {other.is_up && <Badge variant="success">Up</Badge>}
+                {!other.is_up && <Badge>Not up</Badge>}
+              </TableCell>
+            </TableRow>
           ))}
         </tbody>
-      </table>
-    </section>
+      </Table>
+    </Section>
   );
 }
 
 function FirstSetup({ overview, onChange }: PartProps): ReactNode {
   if (!overview.is_software_installed) {
-    return <InstallSoftware software="wireguard" onInstalled={onChange} />;
+    return (
+      <Card className="p-5">
+        <InstallSoftware software="wireguard" onInstalled={onChange} />
+      </Card>
+    );
   }
 
   return (
@@ -114,24 +125,23 @@ function PowerSwitch({ setup, onChange }: { setup: Setup; onChange: () => void }
   };
 
   return (
-    <section className="router-steps">
-      <h2>On or off</h2>
+    <div className="flex flex-col items-end gap-2">
       {error !== null && <ErrorNotice error={error} />}
       {setup.state === 'turned_off' && (
-        <button type="button" className="primary fit" aria-disabled={isBusy} onClick={turnOn}>
+        <Button variant="default" aria-disabled={isBusy} onClick={turnOn}>
+          <Power />
           Turn on
-        </button>
+        </Button>
       )}
       {setup.state !== 'turned_off' && (
-        <button
-          type="button"
-          className="fit"
+        <Button
           onClick={() => {
             setIsConfirming(true);
           }}
         >
+          <PowerOff />
           Turn off
-        </button>
+        </Button>
       )}
       {isConfirming && (
         <ConfirmDialog
@@ -150,17 +160,18 @@ function PowerSwitch({ setup, onChange }: { setup: Setup; onChange: () => void }
           </p>
         </ConfirmDialog>
       )}
-    </section>
+    </div>
   );
 }
 
 function Managed({ overview, setup, onChange }: PartProps & { setup: Setup }): ReactNode {
   return (
     <>
-      <p>{reach}</p>
+      <p className="text-sm text-muted-foreground">{reach}</p>
       <Notices setup={setup} onChange={onChange} />
       <Devices devices={setup.devices} onChange={onChange} />
-      <RouterSteps setup={setup} serverAddress={overview.server_address} />
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))] items-start gap-4">
+        <RouterSteps setup={setup} serverAddress={overview.server_address} />
       <EndpointForm
         title="Address and port"
         action="Save"
@@ -170,21 +181,27 @@ function Managed({ overview, setup, onChange }: PartProps & { setup: Setup }): R
           onChange();
         }}
       >
-        <p className="secondary">
+        <p className="text-sm text-muted-foreground">
           Devices keep the address and port they were added with. After a change, add them again.
         </p>
       </EndpointForm>
-      <PowerSwitch setup={setup} onChange={onChange} />
+      </div>
     </>
   );
 }
 
 export function RemoteAccessPage(): ReactNode {
   const overview = useResource(fetchOverview, REFRESH_MS);
+  const setup = overview.data?.setup ?? null;
 
   return (
     <>
-      <PageTitle area="Remote access">{describe(overview.data)}</PageTitle>
+      <PageTitle
+        area="Remote access"
+        action={setup !== null && <PowerSwitch setup={setup} onChange={overview.reload} />}
+      >
+        {describe(overview.data)}
+      </PageTitle>
       <ResourceView resource={overview}>
         {(loaded) => (
           <>

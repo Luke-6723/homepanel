@@ -25,7 +25,7 @@ export function OutputBox({ label, text }: OutputBoxProps): ReactNode {
   return (
     <textarea
       ref={box}
-      className="docker-output"
+      className="h-80 w-full resize-y py-2.5 font-mono text-[13px] leading-normal"
       aria-label={label}
       readOnly
       spellCheck={false}

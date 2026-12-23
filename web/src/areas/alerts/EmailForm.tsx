@@ -1,12 +1,15 @@
+import { Mail } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { FormDialog } from '../../components/FormDialog';
 import { saveEmail } from './api';
 import type { EmailSettings, EmailState } from './api';
-import { ChannelPanel } from './ChannelPanel';
+import { ChannelRow } from './ChannelRow';
+import type { ChannelFormProps } from './ChannelRow';
 import { useAction } from './useAction';
 
-interface EmailFormProps {
+interface EmailRowProps {
   saved: EmailState | null;
   onChanged: () => void;
 }
@@ -61,9 +64,10 @@ function toSettings(fields: Fields): EmailSettings {
   };
 }
 
-export function EmailForm({ saved, onChanged }: EmailFormProps): ReactNode {
+type MailFormProps = ChannelFormProps & Pick<EmailRowProps, 'saved'>;
+
+function MailForm({ saved, title, error, isBusy, onSave, onClose }: MailFormProps): ReactNode {
   const [fields, setFields] = useState(() => toFields(saved));
-  const action = useAction(onChanged);
   const update = (changed: Partial<Fields>): void => {
     setFields((current) => ({ ...current, ...changed }));
   };
@@ -81,24 +85,17 @@ export function EmailForm({ saved, onChanged }: EmailFormProps): ReactNode {
   };
 
   const save = (): void => {
-    action.run(async () => {
-      await saveEmail(toSettings(fields), fields.password);
-      update({ password: '' });
-    }, 'Saved');
+    onSave(() => saveEmail(toSettings(fields), fields.password));
   };
 
   return (
-    <ChannelPanel
-      channel="email"
-      isSet={saved !== null}
-      isReady={saved !== null}
-      failure={saved?.failure ?? null}
-      action={action}
-      onSave={save}
-      onRemoved={() => {
-        setFields(emptyFields);
-        onChanged();
-      }}
+    <FormDialog
+      title={title}
+      action="Save"
+      error={error}
+      isBusy={isBusy}
+      onSubmit={save}
+      onClose={onClose}
     >
       <label>
         Mail server
@@ -115,7 +112,7 @@ export function EmailForm({ saved, onChanged }: EmailFormProps): ReactNode {
           }}
         />
       </label>
-      <div className="alert-pair">
+      <div className="grid grid-cols-2 gap-3.5">
         <label>
           Encryption
           <select
@@ -159,7 +156,7 @@ export function EmailForm({ saved, onChanged }: EmailFormProps): ReactNode {
           }}
         />
       </label>
-      <p id="mail-username-help" className="secondary">
+      <p id="mail-username-help" className="text-sm text-muted-foreground">
         Leave it empty if the mail server needs no sign-in.
       </p>
       <label>
@@ -175,7 +172,7 @@ export function EmailForm({ saved, onChanged }: EmailFormProps): ReactNode {
           }}
         />
       </label>
-      <p id="mail-password-help" className="secondary">
+      <p id="mail-password-help" className="text-sm text-muted-foreground">
         {saved?.has_password === true && 'One is saved. Leave this empty to keep it.'}
         {saved?.has_password !== true && 'Many providers want an app password here.'}
       </p>
@@ -209,9 +206,29 @@ export function EmailForm({ saved, onChanged }: EmailFormProps): ReactNode {
           }}
         />
       </label>
-      <p id="recipients-help" className="secondary">
+      <p id="recipients-help" className="text-sm text-muted-foreground">
         Up to 10 addresses, with a comma between them.
       </p>
-    </ChannelPanel>
+    </FormDialog>
+  );
+}
+
+export function EmailRow({ saved, onChanged }: EmailRowProps): ReactNode {
+  const action = useAction(onChanged);
+
+  return (
+    <ChannelRow
+      channel="email"
+      Icon={Mail}
+      isSet={saved !== null}
+      isReady={saved !== null}
+      failure={saved?.failure ?? null}
+      action={action}
+      renderForm={(form) => <MailForm {...form} saved={saved} />}
+      onRemoved={onChanged}
+    >
+      {saved === null && 'Sends through a mail server that you choose.'}
+      {saved !== null && `Sends to ${saved.settings.recipients.join(', ')}.`}
+    </ChannelRow>
   );
 }

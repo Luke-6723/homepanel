@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import type { ReactNode, SubmitEvent } from 'react';
+import type { ReactNode } from 'react';
 
-import { ErrorNotice } from '../../components/ErrorNotice';
+import { FormCard } from '../../components/FormCard';
 import { changeSettings, toApiError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
 
@@ -10,8 +10,7 @@ export function IdleTimeForm({ savedHours }: { savedHours: number }): ReactNode 
   const [error, setError] = useState<ApiError | null>(null);
   const [isSaved, setIsSaved] = useState(false);
 
-  const save = (event: SubmitEvent<HTMLFormElement>): void => {
-    event.preventDefault();
+  const save = (): void => {
     setError(null);
     setIsSaved(false);
 
@@ -26,8 +25,13 @@ export function IdleTimeForm({ savedHours }: { savedHours: number }): ReactNode 
   };
 
   return (
-    <form className="panel" onSubmit={save}>
-      <h2>Sign out when idle</h2>
+    <FormCard
+      title="Sign out when idle"
+      action="Save"
+      error={error}
+      status={isSaved && 'Saved'}
+      onSubmit={save}
+    >
       <label>
         Hours without use
         <input
@@ -46,16 +50,9 @@ export function IdleTimeForm({ savedHours }: { savedHours: number }): ReactNode 
           }}
         />
       </label>
-      <p id="hours-help" className="secondary">
+      <p id="hours-help" className="text-sm text-muted-foreground">
         From 1 to 720. This also applies to sessions that are already open.
       </p>
-      {error !== null && <ErrorNotice error={error} />}
-      <div className="row">
-        <button type="submit" className="primary">
-          Save
-        </button>
-        <span role="status">{isSaved && 'Saved'}</span>
-      </div>
-    </form>
+    </FormCard>
   );
 }

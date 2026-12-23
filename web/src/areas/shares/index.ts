@@ -1,5 +1,3 @@
-import './shares.css';
-
 import { FolderTree } from 'lucide-react';
 
 import type { Area } from '../area';

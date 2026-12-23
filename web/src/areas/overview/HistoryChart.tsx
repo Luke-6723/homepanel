@@ -4,6 +4,7 @@ import type { PointerEvent, ReactNode } from 'react';
 import type { History, HistoryPoint, Reading } from '../../lib/metrics';
 import { drawArea, drawLine, HEIGHT, toX, WIDTH } from './drawing';
 import { formatPointTime, roundUp } from './readings';
+import { Table, TableCell, TableHead, TableRow } from '../../components/ui/table';
 
 export interface Series {
   reading: Reading;
@@ -61,29 +62,29 @@ function valueText(value: number | null | undefined, format: (value: number) => 
 
 function ValueTable({ title, series, history, format }: HistoryChartProps): ReactNode {
   return (
-    <table>
+    <Table>
       <caption className="visually-hidden">{title}, newest first</caption>
       <thead>
         <tr>
-          <th scope="col">From</th>
+          <TableHead>From</TableHead>
           {series.map(({ reading, name }) => (
-            <th key={reading} scope="col">
+            <TableHead key={reading} scope="col">
               {name}
-            </th>
+            </TableHead>
           ))}
         </tr>
       </thead>
       <tbody>
         {history.points.toReversed().map((point) => (
-          <tr key={point.at}>
-            <td>{formatPointTime(point.at, history.seconds_per_point)}</td>
+          <TableRow key={point.at}>
+            <TableCell>{formatPointTime(point.at, history.seconds_per_point)}</TableCell>
             {series.map(({ reading }) => (
-              <td key={reading}>{valueText(point[reading], format)}</td>
+              <TableCell key={reading}>{valueText(point[reading], format)}</TableCell>
             ))}
-          </tr>
+          </TableRow>
         ))}
       </tbody>
-    </table>
+    </Table>
   );
 }
 

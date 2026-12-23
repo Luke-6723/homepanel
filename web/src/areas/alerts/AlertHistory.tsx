@@ -1,8 +1,15 @@
+import { BellOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { EmptyState } from '../../components/EmptyState';
 import { ResourceView } from '../../components/ResourceView';
+import { Section } from '../../components/Section';
 import { Time } from '../../components/Time';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { CardPanel } from '../../components/ui/card';
+import { Table, TableCell, TableHead, TableRow } from '../../components/ui/table';
 import type { LoadOptions } from '../../lib/api';
 import { useResource } from '../../lib/useResource';
 import { channelNames, fetchHistory } from './api';
@@ -12,13 +19,13 @@ const REFRESH_MS = 10_000;
 
 function EventTag({ event }: { event: Alert['event'] }): ReactNode {
   if (event === 'started') {
-    return <span className="tag warning">Problem</span>;
+    return <Badge variant="warning">Problem</Badge>;
   }
   if (event === 'ended') {
-    return <span className="tag">Ended</span>;
+    return <Badge>Ended</Badge>;
   }
 
-  return <span className="tag warning">Sign-in</span>;
+  return <Badge variant="warning">Sign-in</Badge>;
 }
 
 function DeliveryState({ delivery }: { delivery: Delivery }): ReactNode {
@@ -30,9 +37,9 @@ function DeliveryState({ delivery }: { delivery: Delivery }): ReactNode {
     return (
       <div>
         <p>
-          {name}: <span className="tag failed">Not sent</span>
+          {name}: <Badge variant="error">Not sent</Badge>
         </p>
-        <p className="secondary">{delivery.error}</p>
+        <p className="text-sm text-muted-foreground">{delivery.error}</p>
       </div>
     );
   }
@@ -43,11 +50,11 @@ function DeliveryState({ delivery }: { delivery: Delivery }): ReactNode {
   return (
     <div>
       <p>
-        {name}: <span className="tag warning">Trying again</span>
+        {name}: <Badge variant="warning">Trying again</Badge>
       </p>
-      <p className="secondary">{delivery.error}</p>
+      <p className="text-sm text-muted-foreground">{delivery.error}</p>
       {delivery.next_attempt_at !== null && (
-        <p className="secondary">
+        <p className="text-sm text-muted-foreground">
           Next try <Time at={delivery.next_attempt_at} />
         </p>
       )}
@@ -61,33 +68,33 @@ function rowId(alertId: number): string {
 
 function AlertRow({ alert }: { alert: Alert }): ReactNode {
   return (
-    <tr id={rowId(alert.id)} tabIndex={-1}>
-      <td className="when">
+    <TableRow id={rowId(alert.id)} tabIndex={-1}>
+      <TableCell className="w-44 align-top text-muted-foreground max-sm:w-26">
         <Time at={alert.at} />
-      </td>
-      <td>
+      </TableCell>
+      <TableCell>
         <EventTag event={alert.event} /> {alert.title}
-        {alert.detail !== '' && <span className="secondary line">{alert.detail}</span>}
-      </td>
-      <td className="alert-delivery">
+        {alert.detail !== '' && <span className="block text-muted-foreground">{alert.detail}</span>}
+      </TableCell>
+      <TableCell className="w-1/3 align-top wrap-anywhere">
         {alert.deliveries.length === 0 && 'Not sent, nothing was set up'}
         {alert.deliveries.map((delivery) => (
           <DeliveryState key={delivery.channel} delivery={delivery} />
         ))}
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
 function AlertTable({ alerts }: { alerts: Alert[] }): ReactNode {
   return (
-    <table>
+    <Table>
       <caption className="visually-hidden">Alerts, newest first</caption>
       <thead>
         <tr>
-          <th scope="col">When</th>
-          <th scope="col">What</th>
-          <th scope="col">Delivery</th>
+          <TableHead>When</TableHead>
+          <TableHead>What</TableHead>
+          <TableHead>Delivery</TableHead>
         </tr>
       </thead>
       <tbody>
@@ -95,7 +102,7 @@ function AlertTable({ alerts }: { alerts: Alert[] }): ReactNode {
           <AlertRow key={alert.id} alert={alert} />
         ))}
       </tbody>
-    </table>
+    </Table>
   );
 }
 
@@ -124,23 +131,22 @@ export function AlertHistory(): ReactNode {
   };
 
   return (
-    <section className="alert-history">
-      <h2>History</h2>
+    <Section title="History" description="Alerts of the last 90 days.">
       <ResourceView resource={history}>
         {(loaded) => (
           <>
             {loaded.alerts.length === 0 && (
-              <p>No alert has been sent yet. Alerts of the last 90 days will be listed here.</p>
+              <EmptyState Icon={BellOff}>No alert has been sent yet.</EmptyState>
             )}
             {loaded.alerts.length > 0 && <AlertTable alerts={loaded.alerts} />}
             {loaded.has_more && (
-              <button type="button" className="fit" onClick={showOlder}>
-                Show older
-              </button>
+              <CardPanel className="border-t pt-4">
+                <Button onClick={showOlder}>Show older</Button>
+              </CardPanel>
             )}
           </>
         )}
       </ResourceView>
-    </section>
+    </Section>
   );
 }

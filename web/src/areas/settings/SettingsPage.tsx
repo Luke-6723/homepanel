@@ -17,7 +17,7 @@ export function SettingsPage(): ReactNode {
       <PageTitle area="Settings">Settings</PageTitle>
       <ResourceView resource={settings}>
         {(loaded) => (
-          <div className="forms">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-4">
             <ThemeForm savedTheme={loaded.theme} />
             <IdleTimeForm savedHours={loaded.session_idle_hours} />
             <RetentionForm />

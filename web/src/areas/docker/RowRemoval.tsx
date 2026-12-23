@@ -1,9 +1,11 @@
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { ActionMenu, MenuItem } from '../../components/ui/menu';
 
-interface RemoveButtonProps {
+interface RowRemovalProps {
   /** For example "volume". */
   kind: string;
   name: string;
@@ -13,21 +15,24 @@ interface RemoveButtonProps {
   onConfirm: (typed: string) => Promise<void>;
 }
 
-export function RemoveButton(props: RemoveButtonProps): ReactNode {
+/** The menu of a row where removing is all that can be done. */
+export function RowRemoval(props: RowRemovalProps): ReactNode {
   const { kind, name, children, needsTyping = false, onConfirm } = props;
   const [isOpen, setIsOpen] = useState(false);
 
   return (
     <>
-      <button
-        type="button"
-        aria-label={`Remove ${name}`}
-        onClick={() => {
-          setIsOpen(true);
-        }}
-      >
-        Remove
-      </button>
+      <ActionMenu label={`Actions for ${name}`}>
+        <MenuItem
+          variant="destructive"
+          onClick={() => {
+            setIsOpen(true);
+          }}
+        >
+          <Trash2 />
+          Remove
+        </MenuItem>
+      </ActionMenu>
       {isOpen && (
         <ConfirmDialog
           title={`Remove ${kind} ${name}?`}

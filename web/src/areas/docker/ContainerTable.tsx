@@ -1,14 +1,31 @@
+import { Container as ContainerIcon, Play, RotateCw, ScrollText, Square, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { EmptyState } from '../../components/EmptyState';
 import { ErrorNotice } from '../../components/ErrorNotice';
 import { Time } from '../../components/Time';
+import { Badge } from '../../components/ui/badge';
+import type { BadgeVariant } from '../../components/ui/badge';
+import { ActionMenu, MenuItem } from '../../components/ui/menu';
+import { Table, TableCell, TableHead, TableRow, TableRowHead } from '../../components/ui/table';
 import { changeContainer, removeContainer } from './api';
 import type { Container, ContainerChange } from './api';
 import { isActive, needsAttention, statusName, statusSince } from './describe';
 import { useAction } from './useAction';
+
+function badgeFor(container: Container): BadgeVariant {
+  if (needsAttention(container)) {
+    return 'error';
+  }
+  if (container.status === 'running') {
+    return 'success';
+  }
+
+  return 'neutral';
+}
 
 function Status({ container }: { container: Container }): ReactNode {
   const since = statusSince(container);
@@ -16,18 +33,19 @@ function Status({ container }: { container: Container }): ReactNode {
 
   return (
     <>
-      {needsAttention(container) && <span className="tag failed">{statusName(container)}</span>}
-      {!needsAttention(container) && <span className="tag">{statusName(container)}</span>}
+      <Badge variant={badgeFor(container)}>{statusName(container)}</Badge>
       {since !== null && (
-        <span className="secondary line">
+        <span className="mt-1 block text-xs text-muted-foreground">
           Since <Time at={since} />
         </span>
       )}
       {hasFailed && (
-        <span className="secondary line">Exit code {String(container.exit_code)}</span>
+        <span className="block text-xs text-muted-foreground">
+          Exit code {String(container.exit_code)}
+        </span>
       )}
       {container.error !== '' && !isActive(container) && (
-        <span className="line">{container.error}</span>
+        <span className="block wrap-anywhere">{container.error}</span>
       )}
     </>
   );
@@ -38,59 +56,61 @@ function ContainerRow({ container }: { container: Container }): ReactNode {
   const { error, isBusy, run } = useAction();
   const [isRemoving, setIsRemoving] = useState(false);
 
-  const button = (label: string, change: ContainerChange): ReactNode => (
-    <button
-      type="button"
-      aria-label={`${label} ${name}`}
-      aria-disabled={isBusy}
+  const item = (label: string, icon: ReactNode, change: ContainerChange): ReactNode => (
+    <MenuItem
+      disabled={isBusy}
       onClick={() => {
         run(() => changeContainer(name, change));
       }}
     >
+      {icon}
       {label}
-    </button>
+    </MenuItem>
   );
 
   return (
-    <tr>
-      <th scope="row">
+    <TableRow>
+      <TableRowHead>
         {name}
-        <span className="secondary line">{container.image}</span>
+        <span className="block font-normal text-muted-foreground">{container.image}</span>
         {container.stack !== null && (
-          <span className="secondary line">Stack {container.stack}</span>
+          <span className="block font-normal text-muted-foreground">Stack {container.stack}</span>
         )}
         {container.ports.length > 0 && (
-          <span className="secondary line">Ports {container.ports.join(', ')}</span>
+          <span className="block font-normal text-muted-foreground">
+            Ports {container.ports.join(', ')}
+          </span>
         )}
-      </th>
-      <td>
+        {error !== null && (
+          <div className="mt-2 font-normal">
+            <ErrorNotice error={error} />
+          </div>
+        )}
+      </TableRowHead>
+      <TableCell>
         <Status container={container} />
-      </td>
-      <td>
-        <div className="docker-actions">
-          <Link
-            className="standalone-link"
-            to={`/docker/containers/${name}/log`}
-            aria-label={`Log of ${name}`}
-          >
-            Log
-          </Link>
-          {!isActive(container) && button('Start', 'start')}
-          {isActive(container) && button('Restart', 'restart')}
-          {isActive(container) && button('Stop', 'stop')}
+      </TableCell>
+      <TableCell className="text-right">
+        <ActionMenu label={`Actions for ${name}`}>
+          <MenuItem render={<Link to={`/docker/containers/${name}/log`} />}>
+            <ScrollText />
+            View log
+          </MenuItem>
+          {!isActive(container) && item('Start', <Play />, 'start')}
+          {isActive(container) && item('Restart', <RotateCw />, 'restart')}
+          {isActive(container) && item('Stop', <Square />, 'stop')}
           {!isActive(container) && (
-            <button
-              type="button"
-              aria-label={`Remove ${name}`}
+            <MenuItem
+              variant="destructive"
               onClick={() => {
                 setIsRemoving(true);
               }}
             >
+              <Trash2 />
               Remove
-            </button>
+            </MenuItem>
           )}
-        </div>
-        {error !== null && <ErrorNotice error={error} />}
+        </ActionMenu>
         {isRemoving && (
           <ConfirmDialog
             title={`Remove container ${name}?`}
@@ -107,23 +127,26 @@ function ContainerRow({ container }: { container: Container }): ReactNode {
             </p>
           </ConfirmDialog>
         )}
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
+/** Belongs in a `Section`. */
 export function ContainerTable({ containers }: { containers: Container[] }): ReactNode {
   if (containers.length === 0) {
-    return <p>There are no containers here yet.</p>;
+    return <EmptyState Icon={ContainerIcon}>There are no containers here yet.</EmptyState>;
   }
 
   return (
-    <table className="docker-table">
+    <Table>
       <thead>
         <tr>
-          <th scope="col">Container</th>
-          <th scope="col">Status</th>
-          <th scope="col">Actions</th>
+          <TableHead>Container</TableHead>
+          <TableHead className="w-44 max-sm:w-32">Status</TableHead>
+          <TableHead className="w-16">
+            <span className="visually-hidden">Actions</span>
+          </TableHead>
         </tr>
       </thead>
       <tbody>
@@ -131,6 +154,6 @@ export function ContainerTable({ containers }: { containers: Container[] }): Rea
           <ContainerRow key={container.id} container={container} />
         ))}
       </tbody>
-    </table>
+    </Table>
   );
 }

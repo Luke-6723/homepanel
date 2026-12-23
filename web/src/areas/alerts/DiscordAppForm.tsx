@@ -1,12 +1,17 @@
+import { MessageCircle, UserRoundPen } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { FormDialog } from '../../components/FormDialog';
+import { Button } from '../../components/ui/button';
+import { MenuItem } from '../../components/ui/menu';
 import { beginDiscordSignIn, saveDiscordApp } from './api';
 import type { DiscordAppState } from './api';
-import { ChannelPanel } from './ChannelPanel';
+import { ChannelRow } from './ChannelRow';
+import type { ChannelFormProps } from './ChannelRow';
 import { useAction } from './useAction';
 
-interface DiscordAppFormProps {
+interface DiscordAppRowProps {
   saved: DiscordAppState | null;
   onChanged: () => void;
 }
@@ -15,9 +20,9 @@ const returnPath = '/alerts/discord';
 
 function Instructions({ isOpen }: { isOpen: boolean }): ReactNode {
   return (
-    <details open={isOpen}>
+    <details open={isOpen} className="text-sm">
       <summary>How to prepare the app</summary>
-      <ol>
+      <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5 wrap-anywhere">
         <li>
           Create an app in the{' '}
           <a href="https://discord.com/developers/applications" target="_blank" rel="noreferrer">
@@ -39,51 +44,26 @@ function Instructions({ isOpen }: { isOpen: boolean }): ReactNode {
   );
 }
 
-export function DiscordAppForm({ saved, onChanged }: DiscordAppFormProps): ReactNode {
+type AppFormProps = ChannelFormProps & Pick<DiscordAppRowProps, 'saved'>;
+
+function AppForm({ saved, title, error, isBusy, onSave, onClose }: AppFormProps): ReactNode {
   const [applicationId, setApplicationId] = useState(saved?.application_id ?? '');
   const [clientSecret, setClientSecret] = useState('');
   const [botToken, setBotToken] = useState('');
-  const action = useAction(onChanged);
-  const recipient = saved?.recipient ?? null;
 
   const save = (): void => {
-    action.run(async () => {
-      await saveDiscordApp(applicationId, clientSecret, botToken);
-      setClientSecret('');
-      setBotToken('');
-    }, 'Saved');
-  };
-  const signIn = (): void => {
-    action.run(async () => {
-      window.location.assign(await beginDiscordSignIn());
-    }, 'Opening Discord');
+    onSave(() => saveDiscordApp(applicationId, clientSecret, botToken));
   };
 
   return (
-    <ChannelPanel
-      channel="discord_app"
-      isSet={saved !== null}
-      isReady={recipient !== null}
-      failure={saved?.failure ?? null}
-      action={action}
-      onSave={save}
-      onRemoved={() => {
-        setApplicationId('');
-        onChanged();
-      }}
+    <FormDialog
+      title={title}
+      action="Save"
+      error={error}
+      isBusy={isBusy}
+      onSubmit={save}
+      onClose={onClose}
     >
-      {recipient !== null && (
-        <p>
-          Your app sends direct messages to <strong>{recipient}</strong>.
-        </p>
-      )}
-      {recipient === null && <p>Your own Discord app sends you direct messages.</p>}
-      {saved !== null && (
-        <button type="button" className="fit" aria-disabled={action.isBusy} onClick={signIn}>
-          {recipient === null && 'Sign in with Discord'}
-          {recipient !== null && 'Send to somebody else'}
-        </button>
-      )}
       <Instructions isOpen={saved === null} />
       <label>
         Application ID
@@ -125,10 +105,57 @@ export function DiscordAppForm({ saved, onChanged }: DiscordAppFormProps): React
         />
       </label>
       {saved !== null && (
-        <p className="secondary">
+        <p className="text-sm text-muted-foreground">
           The secret and the token are saved. Leave them empty to keep them.
         </p>
       )}
-    </ChannelPanel>
+    </FormDialog>
+  );
+}
+
+export function DiscordAppRow({ saved, onChanged }: DiscordAppRowProps): ReactNode {
+  const action = useAction(onChanged);
+  const recipient = saved?.recipient ?? null;
+
+  const signIn = (): void => {
+    action.run(async () => {
+      window.location.assign(await beginDiscordSignIn());
+    }, 'Opening Discord');
+  };
+
+  return (
+    <ChannelRow
+      channel="discord_app"
+      Icon={MessageCircle}
+      isSet={saved !== null}
+      isReady={recipient !== null}
+      failure={saved?.failure ?? null}
+      action={action}
+      nextStep={
+        saved !== null &&
+        recipient === null && (
+          <Button size="sm" variant="default" aria-disabled={action.isBusy} onClick={signIn}>
+            Sign in with Discord
+          </Button>
+        )
+      }
+      menuItems={
+        recipient !== null && (
+          <MenuItem disabled={action.isBusy} onClick={signIn}>
+            <UserRoundPen />
+            Send to somebody else
+          </MenuItem>
+        )
+      }
+      renderForm={(form) => <AppForm {...form} saved={saved} />}
+      onRemoved={onChanged}
+    >
+      {recipient === null && 'Your own Discord app sends you direct messages.'}
+      {recipient !== null && (
+        <>
+          Your app sends direct messages to <strong>{recipient}</strong>.
+        </>
+      )}
+    </ChannelRow>
   );
 }

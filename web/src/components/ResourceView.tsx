@@ -16,7 +16,7 @@ export function ResourceView<T>({ resource, children }: ResourceViewProps<T>): R
   return (
     <>
       {isLoading && (
-        <p role="status" className="secondary">
+        <p role="status" className="text-sm text-muted-foreground">
           Loading
         </p>
       )}

@@ -18,7 +18,7 @@ export function QrCode({ text, label }: { text: string; label: string }): ReactN
 
   return (
     <svg
-      className="qr-code"
+      className="w-full max-w-80 self-center rounded-lg"
       role="img"
       aria-label={label}
       viewBox={`0 0 ${String(size)} ${String(size)}`}

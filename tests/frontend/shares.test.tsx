@@ -62,8 +62,9 @@ test('an edited share is sent with its other settings and where it is stored', a
   fakeServer({ 'GET /api/shares': () => json({ samba, nfs }), 'PUT /api/shares/samba': save });
   open();
 
-  await user.click(await screen.findByRole('button', { name: 'Edit the share media' }));
-  await user.click(screen.getByLabelText('People can change files'));
+  await user.click(await screen.findByRole('button', { name: 'Actions for the share media' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+  await user.click(await screen.findByLabelText('People can change files'));
   await user.click(screen.getByRole('button', { name: 'Save share' }));
 
   expect(save).toHaveBeenCalledExactlyOnceWith({
@@ -84,7 +85,7 @@ test('a refused change keeps what was typed', async () => {
   open();
 
   await user.click(await screen.findByRole('button', { name: 'Add share' }));
-  await user.type(screen.getByLabelText('Name'), 'new');
+  await user.type(await screen.findByLabelText('Name'), 'new');
   await user.type(screen.getByLabelText('Folder on the server'), '/srv/x');
   await user.click(screen.getByRole('button', { name: 'Create share' }));
 
@@ -98,8 +99,9 @@ test('removing a share says that the files stay', async () => {
   fakeServer({ 'GET /api/shares': () => json({ samba, nfs }), 'DELETE /api/shares/samba': remove });
   open();
 
-  await user.click(await screen.findByRole('button', { name: 'Remove the share media' }));
-  const dialog = screen.getByRole('dialog');
+  await user.click(await screen.findByRole('button', { name: 'Actions for the share media' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Remove' }));
+  const dialog = await screen.findByRole('dialog');
   expect(dialog.textContent).toContain('The files in /srv/media stay on the server.');
   await user.click(within(dialog).getByRole('button', { name: 'Remove share' }));
 
@@ -129,7 +131,8 @@ test('an export can get another client', async () => {
   fakeServer({ 'GET /api/shares': () => json({ samba, nfs }), 'PUT /api/shares/nfs': save });
   open();
 
-  await user.click(await screen.findByRole('button', { name: 'Edit the export /srv/media' }));
+  await user.click(await screen.findByRole('button', { name: 'Actions for the export /srv/media' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
   await user.click(screen.getByRole('button', { name: 'Add client' }));
   const second = screen.getByRole('group', { name: 'Client 2' });
   await user.type(within(second).getByLabelText('Address, network or name'), '192.0.2.9');

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import type { ReactNode, SubmitEvent } from 'react';
+import type { ReactNode } from 'react';
 
-import { ErrorNotice } from '../../components/ErrorNotice';
+import { FormCard } from '../../components/FormCard';
+import { Button } from '../../components/ui/button';
 import { findPublicAddress } from './api';
 import type { Endpoint } from './api';
 import { useChange } from './useChange';
@@ -21,6 +22,10 @@ export function EndpointForm(props: EndpointFormProps): ReactNode {
   const [port, setPort] = useState(String(initial.port));
   const [message, setMessage] = useState('');
   const { isBusy, error, run } = useChange();
+  let status = message;
+  if (isBusy) {
+    status = 'Working';
+  }
 
   const find = (): void => {
     setMessage('');
@@ -30,8 +35,7 @@ export function EndpointForm(props: EndpointFormProps): ReactNode {
     });
   };
 
-  const save = (event: SubmitEvent<HTMLFormElement>): void => {
-    event.preventDefault();
+  const save = (): void => {
     setMessage('');
     run(async () => {
       await onSave({ host: host.trim(), port: Number(port) });
@@ -40,8 +44,14 @@ export function EndpointForm(props: EndpointFormProps): ReactNode {
   };
 
   return (
-    <form className="panel" onSubmit={save}>
-      <h2>{title}</h2>
+    <FormCard
+      title={title}
+      action={action}
+      error={error}
+      isBusy={isBusy}
+      status={status}
+      onSubmit={save}
+    >
       <label>
         Public address
         <input
@@ -59,14 +69,14 @@ export function EndpointForm(props: EndpointFormProps): ReactNode {
           }}
         />
       </label>
-      <p id="host-help" className="secondary">
+      <p id="host-help" className="text-sm text-muted-foreground">
         The address of your internet connection, or a name that leads to it. Use a name if your
         provider changes the address now and then.
       </p>
-      <button type="button" className="fit" aria-disabled={isBusy} onClick={find}>
+      <Button className="self-start" aria-disabled={isBusy} onClick={find}>
         Find the address
-      </button>
-      <p className="secondary">
+      </Button>
+      <p className="text-sm text-muted-foreground">
         This makes the server ask api.ipify.org, which then sees your public address.
       </p>
       <label>
@@ -87,16 +97,6 @@ export function EndpointForm(props: EndpointFormProps): ReactNode {
         />
       </label>
       {children}
-      {error !== null && <ErrorNotice error={error} />}
-      <div className="row">
-        <button type="submit" className="primary" aria-disabled={isBusy}>
-          {action}
-        </button>
-        <span role="status">
-          {isBusy && 'Working'}
-          {!isBusy && message}
-        </span>
-      </div>
-    </form>
+    </FormCard>
   );
 }

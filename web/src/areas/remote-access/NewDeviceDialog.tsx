@@ -34,7 +34,7 @@ export function NewDeviceDialog({ name, config, onClose }: NewDeviceDialogProps)
         <QrCode text={config} label={`QR code with the configuration of ${name}`} />
         <details>
           <summary>Show the file as text</summary>
-          <pre>{config}</pre>
+          <pre className="mt-2 rounded-lg border bg-muted p-3">{config}</pre>
         </details>
       </DialogPanel>
       <DialogFooter closeName="Done">

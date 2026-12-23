@@ -59,15 +59,6 @@ function alert(id: number, deliveries: object[]): object {
   };
 }
 
-function panelOf(name: string): HTMLElement {
-  const panel = screen.getByRole('heading', { level: 2, name }).closest('form');
-  if (panel === null) {
-    throw new Error(`There is no form called ${name}.`);
-  }
-
-  return panel;
-}
-
 test('a webhook can be saved and is then gone from the page', async () => {
   const user = userEvent.setup();
   let setup: object = nothingSet;
@@ -83,13 +74,17 @@ test('a webhook can be saved and is then gone from the page', async () => {
   });
   open();
 
-  const field = await screen.findByLabelText<HTMLInputElement>('Webhook address');
+  const setUp = await screen.findByRole('button', { name: 'Set up Discord webhook' });
   expect(pageStatus()).toBe('Alerts are not set up');
+  await user.click(setUp);
+  const field = await screen.findByLabelText<HTMLInputElement>('Webhook address');
   await user.type(field, 'https://discord.com/api/webhooks/1/a{Enter}');
 
   expect(await screen.findByText('Alerts are sent by Discord webhook')).toBeTruthy();
   expect(saved).toEqual({ webhook: 'https://discord.com/api/webhooks/1/a' });
-  expect(screen.getByLabelText<HTMLInputElement>('New webhook address').value).toBe('');
+  await user.click(screen.getByRole('button', { name: 'Edit Discord webhook' }));
+  const next = await screen.findByLabelText<HTMLInputElement>('New webhook address');
+  expect(next.value).toBe('');
 });
 
 test('a test shows the error of the mail server', async () => {
@@ -101,7 +96,8 @@ test('a test shows the error of the mail server', async () => {
   });
   open();
 
-  await user.click(await screen.findByRole('button', { name: 'Send a test' }));
+  await user.click(await screen.findByRole('button', { name: 'More actions for Email' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Send a test' }));
 
   const notice = await screen.findByRole('alert');
   expect(notice.textContent).toContain('The test did not arrive.');
@@ -121,9 +117,10 @@ test('saving mail settings keeps the password unless a new one is typed', async 
   });
   open();
 
+  await user.click(await screen.findByRole('button', { name: 'Edit Email' }));
   await user.selectOptions(await screen.findByLabelText('Encryption'), 'TLS');
   expect(screen.getByLabelText<HTMLInputElement>('Port').value).toBe('465');
-  await user.click(within(panelOf('Email')).getByRole('button', { name: 'Save' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
 
   await screen.findByText('Saved');
   expect(saved).toEqual({ ...mail.settings, security: 'tls', port: 465, password: null });
@@ -136,16 +133,10 @@ test('removing a channel asks first and does not save the form', async () => {
     'GET /api/alerts/setup': () => json({ ...nothingSet, email: mail }),
     'DELETE /api/alerts/channels/email': () => json({}),
   });
-  HTMLDialogElement.prototype.showModal = function showModal() {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function close() {
-    this.open = false;
-    this.dispatchEvent(new Event('close'));
-  };
   open();
 
-  await user.click(await screen.findByRole('button', { name: 'Remove' }));
+  await user.click(await screen.findByRole('button', { name: 'More actions for Email' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Remove' }));
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
 

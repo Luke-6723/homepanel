@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 
 import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
+import { Section } from '../../components/Section';
+import { CardPanel } from '../../components/ui/card';
 import { countOf } from '../../lib/format';
 import { useResource } from '../../lib/useResource';
 import { InstallSoftware } from '../updates/InstallSoftware';
@@ -42,19 +44,19 @@ export function SharesPage(): ReactNode {
           <>
             {samba !== null && <SambaSection samba={samba} onChanged={reload} />}
             {samba === null && (
-              <section className="shares-section">
-                <h2>Samba shares</h2>
-                <p className="secondary">For Windows, macOS, Linux, phones and televisions.</p>
-                <InstallSoftware software="samba" onInstalled={reload} />
-              </section>
+              <Section title="Samba shares" description="For Windows, macOS, Linux, phones and televisions.">
+                <CardPanel>
+                  <InstallSoftware software="samba" onInstalled={reload} />
+                </CardPanel>
+              </Section>
             )}
             {nfs !== null && <NfsSection nfs={nfs} onChanged={reload} />}
             {nfs === null && (
-              <section className="shares-section">
-                <h2>NFS exports</h2>
-                <p className="secondary">For other Linux computers and media players.</p>
-                <InstallSoftware software="nfs_server" onInstalled={reload} />
-              </section>
+              <Section title="NFS exports" description="For other Linux computers and media players.">
+                <CardPanel>
+                  <InstallSoftware software="nfs_server" onInstalled={reload} />
+                </CardPanel>
+              </Section>
             )}
           </>
         )}

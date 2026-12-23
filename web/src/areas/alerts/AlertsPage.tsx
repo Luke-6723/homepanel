@@ -4,14 +4,15 @@ import { useLocation } from 'react-router';
 
 import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
+import { Section } from '../../components/Section';
 import { useResource } from '../../lib/useResource';
 import { AlertHistory } from './AlertHistory';
 import { fetchSetup } from './api';
 import type { Setup } from './api';
-import { DiscordAppForm } from './DiscordAppForm';
-import { DiscordForm } from './DiscordForm';
+import { DiscordAppRow } from './DiscordAppForm';
+import { DiscordRow } from './DiscordForm';
 import { DiscordReturn } from './DiscordReturn';
-import { EmailForm } from './EmailForm';
+import { EmailRow } from './EmailForm';
 import { RulesForm } from './RulesForm';
 
 const REFRESH_MS = 10_000;
@@ -59,15 +60,15 @@ function AlertsOverview(): ReactNode {
       <PageTitle area="Alerts">{titleFor(setup.data)}</PageTitle>
       <ResourceView resource={setup}>
         {(loaded) => (
-          <div className="alert-forms">
-            <div className="alert-column">
-              <DiscordAppForm saved={loaded.discord_app} onChanged={setup.reload} />
-              <RulesForm setup={loaded} onChanged={setup.reload} />
-            </div>
-            <div className="alert-column">
-              <DiscordForm saved={loaded.discord} onChanged={setup.reload} />
-              <EmailForm saved={loaded.email} onChanged={setup.reload} />
-            </div>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] items-start gap-4">
+            <Section title="Ways to send" description="Alerts go to every one that is on.">
+              <ul>
+                <DiscordAppRow saved={loaded.discord_app} onChanged={setup.reload} />
+                <DiscordRow saved={loaded.discord} onChanged={setup.reload} />
+                <EmailRow saved={loaded.email} onChanged={setup.reload} />
+              </ul>
+            </Section>
+            <RulesForm setup={loaded} onChanged={setup.reload} />
           </div>
         )}
       </ResourceView>

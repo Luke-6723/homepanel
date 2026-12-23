@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 
 import { ResourceView } from '../../components/ResourceView';
+import { Section } from '../../components/Section';
+import { CardPanel } from '../../components/ui/card';
 import { useLive } from '../../lib/useLive';
 import { jobPath, jobSchema } from './api';
 import type { JobSummary } from './api';
@@ -18,12 +20,13 @@ export function JobPanel({ job }: { job: JobSummary }): ReactNode {
   const live = useLive(jobSchema, jobPath(job.id));
 
   return (
-    <section className="docker-section">
-      <h2>Last action: {job.title}</h2>
-      <p role="status">{statusTexts[job.status]}</p>
-      <ResourceView resource={live}>
-        {(loaded) => <OutputBox label={`Output of ${job.title}`} text={loaded.output} />}
-      </ResourceView>
-    </section>
+    <Section title={`Last action: ${job.title}`}>
+      <CardPanel className="flex flex-col gap-3 text-sm">
+        <p role="status">{statusTexts[job.status]}</p>
+        <ResourceView resource={live}>
+          {(loaded) => <OutputBox label={`Output of ${job.title}`} text={loaded.output} />}
+        </ResourceView>
+      </CardPanel>
+    </Section>
   );
 }

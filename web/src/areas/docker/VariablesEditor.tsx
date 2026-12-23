@@ -1,7 +1,9 @@
+import { Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import type { Variable } from './api';
+import { Button } from '../../components/ui/button';
 
 export interface EditedVariable extends Variable {
   /** Only for the page, because names can be empty or equal while typing. */
@@ -26,9 +28,10 @@ function ValueInput({ variable, onChange }: Omit<FieldProps, 'onRemove'>): React
   };
 
   return (
-    <div className="docker-value">
+    <div className="flex flex-[2_1_240px] gap-2 [&>:first-child]:flex-1">
       {isShown && (
         <textarea
+          className="resize-y py-2 font-mono text-[13px]"
           aria-label={label}
           spellCheck={false}
           autoCapitalize="none"
@@ -53,24 +56,28 @@ function ValueInput({ variable, onChange }: Omit<FieldProps, 'onRemove'>): React
           }}
         />
       )}
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-9"
         aria-pressed={isShown}
         aria-label={`Show ${label.toLowerCase()}`}
         onClick={() => {
           setIsShown(!isShown);
         }}
       >
-        Show
-      </button>
+        {isShown && <EyeOff />}
+        {!isShown && <Eye />}
+      </Button>
     </div>
   );
 }
 
 function VariableField({ variable, onChange, onRemove }: FieldProps): ReactNode {
   return (
-    <li>
+    <li className="flex flex-wrap items-start gap-2 max-sm:border-b max-sm:pb-3">
       <input
+        className="flex-[1_1_160px]"
         aria-label="Name"
         placeholder="NAME"
         autoComplete="off"
@@ -83,9 +90,9 @@ function VariableField({ variable, onChange, onRemove }: FieldProps): ReactNode 
         }}
       />
       <ValueInput variable={variable} onChange={onChange} />
-      <button type="button" aria-label={`Remove ${variable.name}`} onClick={onRemove}>
-        Remove
-      </button>
+      <Button variant="ghost" size="icon" className="size-9" aria-label={`Remove ${variable.name}`} onClick={onRemove}>
+        <Trash2 />
+      </Button>
     </li>
   );
 }
@@ -113,9 +120,9 @@ export function VariablesEditor({ variables, onChange }: VariablesEditorProps): 
   };
 
   return (
-    <div className="docker-section">
+    <div className="flex flex-col gap-3">
       {variables.length > 0 && (
-        <ul className="docker-variables" aria-label="Environment values">
+        <ul className="flex flex-col gap-2" aria-label="Environment values">
           {variables.map((variable) => (
             <VariableField
               key={variable.key}
@@ -138,9 +145,10 @@ export function VariablesEditor({ variables, onChange }: VariablesEditorProps): 
           ))}
         </ul>
       )}
-      <button ref={addButton} type="button" className="fit" onClick={add}>
+      <Button ref={addButton} className="self-start" onClick={add}>
+        <Plus />
         Add a value
-      </button>
+      </Button>
     </div>
   );
 }

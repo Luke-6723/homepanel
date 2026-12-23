@@ -48,7 +48,7 @@ export function RemoveStackDialog({ stack, path, onClose }: RemoveStackDialogPro
             {deletesVolumes && (
               <>
                 <p>Everything in these volumes will be lost too.</p>
-                <ul className="docker-names">
+                <ul className="flex flex-col gap-1 wrap-anywhere">
                   {volumes.map((volume) => (
                     <li key={volume}>
                       <strong>{volume}</strong>

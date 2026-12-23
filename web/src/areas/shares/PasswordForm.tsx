@@ -1,30 +1,30 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { FormDialog } from '../../components/FormDialog';
 import { setSambaPassword } from './api';
-import { FormPanel } from './FormPanel';
 import { useSave } from './useSave';
 
 interface PasswordFormProps {
   username: string;
   onSaved: () => void;
-  onCancel: () => void;
+  onClose: () => void;
 }
 
-export function PasswordForm({ username, onSaved, onCancel }: PasswordFormProps): ReactNode {
+export function PasswordForm({ username, onSaved, onClose }: PasswordFormProps): ReactNode {
   const [password, setPassword] = useState('');
   const save = useSave(onSaved);
 
   return (
-    <FormPanel
+    <FormDialog
       title={`Samba password for ${username}`}
       action="Set password"
       error={save.error}
-      isSaving={save.isSaving}
+      isBusy={save.isSaving}
       onSubmit={() => {
         save.run(() => setSambaPassword(username, password));
       }}
-      onCancel={onCancel}
+      onClose={onClose}
     >
       <input type="hidden" name="username" autoComplete="username" value={username} />
       <label>
@@ -40,9 +40,9 @@ export function PasswordForm({ username, onSaved, onCancel }: PasswordFormProps)
           }}
         />
       </label>
-      <p className="secondary">
+      <p className="text-sm text-muted-foreground">
         Only for shares. The password for signing in to the server stays the same.
       </p>
-    </FormPanel>
+    </FormDialog>
   );
 }

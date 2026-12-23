@@ -1,9 +1,17 @@
+import { FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { EmptyState } from '../../components/EmptyState';
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { Notice } from '../../components/Notice';
+import { Section } from '../../components/Section';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { ActionMenu, MenuItem } from '../../components/ui/menu';
+import { Table, TableCell, TableHead, TableRow, TableRowHead } from '../../components/ui/table';
 import { removeShare, turnOnRegistry } from './api';
 import type { Samba, Share, ShareUser } from './api';
 import { PasswordForm } from './PasswordForm';
@@ -39,35 +47,41 @@ function ShareRow({ share, isInUse, onEdit, onRemove }: ShareRowProps): ReactNod
   const { name, settings } = share;
 
   return (
-    <tr>
-      <th scope="row">
+    <TableRow>
+      <TableRowHead>
         {name}
-        <span className="secondary line">{settings.path}</span>
-        {settings.comment !== '' && <span className="secondary line">{settings.comment}</span>}
-      </th>
-      <td>
+        <span className="block font-normal text-muted-foreground">{settings.path}</span>
+        {settings.comment !== '' && (
+          <span className="block font-normal text-muted-foreground">{settings.comment}</span>
+        )}
+      </TableRowHead>
+      <TableCell className="wrap-anywhere">
         {whoCanConnect(settings)}
-        <span className="secondary line">
+        <span className="block text-muted-foreground">
           {settings.is_writable && 'Read and write'}
           {!settings.is_writable && 'Read only'}
           {!settings.is_visible && ', hidden'}
         </span>
-        <span className="secondary line">{storeNames[share.store]}</span>
-        {!isInUse && <span className="tag warning">Not in use</span>}
-      </td>
-      <td className="shares-actions">
-        <div className="row">
+        {!isInUse && <Badge variant="warning">Not in use</Badge>}
+      </TableCell>
+      <TableCell className="text-muted-foreground max-sm:hidden">
+        {storeNames[share.store]}
+      </TableCell>
+      <TableCell className="text-right">
+        <ActionMenu label={`Actions for the share ${name}`}>
           {!share.is_special && (
-            <button type="button" aria-label={`Edit the share ${name}`} onClick={onEdit}>
+            <MenuItem onClick={onEdit}>
+              <Pencil />
               Edit
-            </button>
+            </MenuItem>
           )}
-          <button type="button" aria-label={`Remove the share ${name}`} onClick={onRemove}>
+          <MenuItem variant="destructive" onClick={onRemove}>
+            <Trash2 />
             Remove
-          </button>
-        </div>
-      </td>
-    </tr>
+          </MenuItem>
+        </ActionMenu>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -77,24 +91,25 @@ function RegistryNotice({ samba, onChanged }: { samba: Samba; onChanged: () => v
 
   return (
     <>
-      <div className="notice shares-warning">
-        <div className="notice-text">
-          <strong>Samba does not use its registry yet</strong>
-          <p>
-            homepanel stores new shares there. Turning it on adds one line to smb.conf.
-            {hasStored && ' The shares below that are not in use then become available.'}
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-disabled={save.isSaving}
-          onClick={() => {
-            save.run(() => turnOnRegistry(samba));
-          }}
-        >
-          Turn on registry
-        </button>
-      </div>
+      <Notice
+        title="Samba does not use its registry yet"
+        action={
+          <Button
+            size="sm"
+            aria-disabled={save.isSaving}
+            onClick={() => {
+              save.run(() => turnOnRegistry(samba));
+            }}
+          >
+            Turn on registry
+          </Button>
+        }
+      >
+        <p>
+          homepanel stores new shares there. Turning it on adds one line to smb.conf.
+          {hasStored && ' The shares below that are not in use then become available.'}
+        </p>
+      </Notice>
       {save.error !== null && <ErrorNotice error={save.error} />}
     </>
   );
@@ -107,39 +122,41 @@ interface UserTableProps {
 
 function UserTable({ users, onSetPassword }: UserTableProps): ReactNode {
   return (
-    <table>
+    <Table>
       <thead>
         <tr>
-          <th scope="col">User</th>
-          <th scope="col">Samba password</th>
-          <th scope="col" className="shares-actions">
-            Action
-          </th>
+          <TableHead>User</TableHead>
+          <TableHead>Samba password</TableHead>
+          <TableHead>
+            <span className="visually-hidden">Actions</span>
+          </TableHead>
         </tr>
       </thead>
       <tbody>
         {users.map((user) => (
-          <tr key={user.username}>
-            <th scope="row">{user.username}</th>
-            <td>
-              {user.has_password && 'Set'}
-              {!user.has_password && 'Not set, cannot connect'}
-            </td>
-            <td className="shares-actions">
-              <button
-                type="button"
+          <TableRow key={user.username}>
+            <TableRowHead>{user.username}</TableRowHead>
+            <TableCell>
+              {user.has_password && <Badge variant="success">Set</Badge>}
+              {!user.has_password && (
+                <span className="text-muted-foreground">Not set, cannot connect</span>
+              )}
+            </TableCell>
+            <TableCell className="text-right">
+              <Button
+                size="sm"
                 aria-label={`Set password of the Samba user ${user.username}`}
                 onClick={() => {
                   onSetPassword(user);
                 }}
               >
                 Set password
-              </button>
-            </td>
-          </tr>
+              </Button>
+            </TableCell>
+          </TableRow>
         ))}
       </tbody>
-    </table>
+    </Table>
   );
 }
 
@@ -153,21 +170,17 @@ export function SambaSection({ samba, onChanged }: SambaSectionProps): ReactNode
   const [removing, setRemoving] = useState<Share | null>(null);
   const [message, setMessage] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
-  // The dialog gives focus back when it closes, and only then can the heading take it.
+  // The row that had the focus is gone then, so the heading takes it.
   const isRemoved = useRef(false);
 
-  const close = (): void => {
+  const finish = (done: string): void => {
     setOpen(null);
-    heading.current?.focus();
+    setMessage(done);
+    onChanged();
   };
   /** Loads again, because a refused change often means that the page is out of date. */
   const cancel = (): void => {
-    close();
-    onChanged();
-  };
-  const finish = (done: string): void => {
-    close();
-    setMessage(done);
+    setOpen(null);
     onChanged();
   };
   const show = (form: Open): void => {
@@ -176,41 +189,86 @@ export function SambaSection({ samba, onChanged }: SambaSectionProps): ReactNode
   };
 
   return (
-    <section className="shares-section">
-      <div className="row shares-heading">
-        <h2 ref={heading} tabIndex={-1}>
-          Samba shares
-        </h2>
-        {samba.uses_registry && open === null && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              show({ form: 'share', share: null });
-            }}
-          >
-            Add share
-          </button>
-        )}
-      </div>
-      <p className="secondary">For Windows, macOS, Linux, phones and televisions.</p>
-      <p role="status">{message}</p>
+    <>
       {!samba.is_running && (
-        <p className="notice shares-warning">
-          <span>
-            Samba is not running, so nobody can connect. Start smbd.service under{' '}
-            <Link to="/services">Services</Link>.
-          </span>
-        </p>
+        <Notice title="Samba is not running">
+          <p>
+            Nobody can connect. Start smbd.service under <Link to="/services">Services</Link>.
+          </p>
+        </Notice>
       )}
       {!samba.uses_registry && <RegistryNotice samba={samba} onChanged={onChanged} />}
 
+      <Section
+        title="Samba shares"
+        description="For Windows, macOS, Linux, phones and televisions."
+        headingRef={heading}
+        status={message}
+        action={
+          samba.uses_registry && (
+            <Button
+              variant="default"
+              onClick={() => {
+                show({ form: 'share', share: null });
+              }}
+            >
+              <Plus />
+              Add share
+            </Button>
+          )
+        }
+      >
+        {samba.shares.length === 0 && (
+          <EmptyState Icon={FolderOpen}>There are no Samba shares yet.</EmptyState>
+        )}
+        {samba.shares.length > 0 && (
+          <Table>
+            <thead>
+              <tr>
+                <TableHead>Share</TableHead>
+                <TableHead>Access</TableHead>
+                <TableHead className="max-sm:hidden">Settings</TableHead>
+                <TableHead className="w-16">
+                  <span className="visually-hidden">Actions</span>
+                </TableHead>
+              </tr>
+            </thead>
+            <tbody>
+              {samba.shares.map((share) => (
+                <ShareRow
+                  key={`${share.store} ${share.name}`}
+                  share={share}
+                  isInUse={share.store === 'file' || samba.uses_registry}
+                  onEdit={() => {
+                    show({ form: 'share', share });
+                  }}
+                  onRemove={() => {
+                    setMessage('');
+                    setRemoving(share);
+                  }}
+                />
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Section>
+      <Section
+        title="Samba users"
+        description="Samba keeps its own passwords, apart from the ones for signing in to the server."
+      >
+        <UserTable
+          users={samba.users}
+          onSetPassword={(user) => {
+            show({ form: 'password', user });
+          }}
+        />
+      </Section>
+
       {open?.form === 'share' && (
         <ShareForm
-          key={open.share?.name}
           samba={samba}
           share={open.share}
-          onCancel={cancel}
+          onClose={cancel}
           onSaved={() => {
             finish('The share is saved.');
           }}
@@ -218,51 +276,13 @@ export function SambaSection({ samba, onChanged }: SambaSectionProps): ReactNode
       )}
       {open?.form === 'password' && (
         <PasswordForm
-          key={open.user.username}
           username={open.user.username}
-          onCancel={cancel}
+          onClose={cancel}
           onSaved={() => {
             finish(`The Samba password of ${open.user.username} is set.`);
           }}
         />
       )}
-
-      {samba.shares.length === 0 && <p>There are no Samba shares yet.</p>}
-      {samba.shares.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Share</th>
-              <th scope="col">Access</th>
-              <th scope="col" className="shares-actions">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {samba.shares.map((share) => (
-              <ShareRow
-                key={`${share.store} ${share.name}`}
-                share={share}
-                isInUse={share.store === 'file' || samba.uses_registry}
-                onEdit={() => {
-                  show({ form: 'share', share });
-                }}
-                onRemove={() => {
-                  setRemoving(share);
-                }}
-              />
-            ))}
-          </tbody>
-        </table>
-      )}
-      <UserTable
-        users={samba.users}
-        onSetPassword={(user) => {
-          show({ form: 'password', user });
-        }}
-      />
-
       {removing !== null && (
         <ConfirmDialog
           title={`Remove the share ${removing.name}?`}
@@ -275,6 +295,7 @@ export function SambaSection({ samba, onChanged }: SambaSectionProps): ReactNode
             setRemoving(null);
             if (isRemoved.current) {
               isRemoved.current = false;
+              heading.current?.focus();
               finish(`The share ${removing.name} is removed.`);
             }
           }}
@@ -285,6 +306,6 @@ export function SambaSection({ samba, onChanged }: SambaSectionProps): ReactNode
           </p>
         </ConfirmDialog>
       )}
-    </section>
+    </>
   );
 }

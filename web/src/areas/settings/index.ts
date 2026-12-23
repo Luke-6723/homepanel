@@ -1,5 +1,3 @@
-import './settings.css';
-
 import { Settings } from 'lucide-react';
 
 import type { Area } from '../area';

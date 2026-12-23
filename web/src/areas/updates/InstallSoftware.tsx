@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { Button } from '../../components/ui/button';
 import { toApiError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
 import { useLive } from '../../lib/useLive';
@@ -59,13 +60,13 @@ export function InstallSoftware({ software, onInstalled }: InstallSoftwareProps)
   };
 
   return (
-    <div className="stack">
+    <div className="flex flex-col gap-3.5">
       <p>This needs {name}, which is not installed on this server.</p>
       {error !== null && <ErrorNotice error={error} />}
-      <div className="row">
-        <button type="button" className="primary" aria-disabled={isBusy} onClick={install}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="default" aria-disabled={isBusy} onClick={install}>
           Install {name}
-        </button>
+        </Button>
         <span role="status">
           {isRunning && 'Installing'}
           {(state === 'failed' || state === 'interrupted') && 'The last installation failed'}

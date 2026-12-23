@@ -1,36 +1,36 @@
+import { Webhook } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { FormDialog } from '../../components/FormDialog';
 import { saveDiscord } from './api';
 import type { Setup } from './api';
-import { ChannelPanel } from './ChannelPanel';
+import { ChannelRow } from './ChannelRow';
+import type { ChannelFormProps } from './ChannelRow';
 import { useAction } from './useAction';
 
-interface DiscordFormProps {
+interface DiscordRowProps {
   saved: Setup['discord'];
   onChanged: () => void;
 }
 
-export function DiscordForm({ saved, onChanged }: DiscordFormProps): ReactNode {
+type WebhookFormProps = ChannelFormProps & Pick<DiscordRowProps, 'saved'>;
+
+function WebhookForm({ saved, title, error, isBusy, onSave, onClose }: WebhookFormProps): ReactNode {
   const [webhook, setWebhook] = useState('');
-  const action = useAction(onChanged);
 
   const save = (): void => {
-    action.run(async () => {
-      await saveDiscord(webhook);
-      setWebhook('');
-    }, 'Saved');
+    onSave(() => saveDiscord(webhook));
   };
 
   return (
-    <ChannelPanel
-      channel="discord"
-      isSet={saved !== null}
-      isReady={saved !== null}
-      failure={saved?.failure ?? null}
-      action={action}
-      onSave={save}
-      onRemoved={onChanged}
+    <FormDialog
+      title={title}
+      action="Save"
+      error={error}
+      isBusy={isBusy}
+      onSubmit={save}
+      onClose={onClose}
     >
       <label>
         {saved === null && 'Webhook address'}
@@ -50,10 +50,29 @@ export function DiscordForm({ saved, onChanged }: DiscordFormProps): ReactNode {
           }}
         />
       </label>
-      <p id="webhook-help" className="secondary">
+      <p id="webhook-help" className="text-sm text-muted-foreground">
         {saved !== null && 'One is saved and is never shown again. '}
         Discord creates it in the settings of your server, under Integrations, Webhooks.
       </p>
-    </ChannelPanel>
+    </FormDialog>
+  );
+}
+
+export function DiscordRow({ saved, onChanged }: DiscordRowProps): ReactNode {
+  const action = useAction(onChanged);
+
+  return (
+    <ChannelRow
+      channel="discord"
+      Icon={Webhook}
+      isSet={saved !== null}
+      isReady={saved !== null}
+      failure={saved?.failure ?? null}
+      action={action}
+      renderForm={(form) => <WebhookForm {...form} saved={saved} />}
+      onRemoved={onChanged}
+    >
+      Posts in a channel of your Discord server.
+    </ChannelRow>
   );
 }

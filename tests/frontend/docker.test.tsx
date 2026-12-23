@@ -144,10 +144,13 @@ test('a container can be stopped, and only a stopped one removed', async () => {
   });
   open('/docker');
 
-  await user.click(await screen.findByRole('button', { name: 'Stop media-web-1' }));
+  await user.click(await screen.findByRole('button', { name: 'Actions for media-web-1' }));
+  const stop = await screen.findByRole('menuitem', { name: 'Stop' });
+  expect(screen.queryByRole('menuitem', { name: 'Remove' })).toBeNull();
+  await user.click(stop);
 
   expect(body).toEqual({ change: 'stop' });
-  expect(screen.queryByRole('button', { name: 'Remove media-web-1' })).toBeNull();
+
 });
 
 test('removing a volume needs its name', async () => {
@@ -161,7 +164,8 @@ test('removing a volume needs its name', async () => {
   });
   open('/docker/volumes');
 
-  await user.click(await screen.findByRole('button', { name: 'Remove media_data' }));
+  await user.click(await screen.findByRole('button', { name: 'Actions for media_data' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Remove' }));
   const dialog = within(await screen.findByRole('dialog'));
   await user.click(dialog.getByRole('button', { name: 'Remove volume' }));
   expect(body).toBeUndefined();
@@ -216,7 +220,7 @@ test('a compose file changed elsewhere can be loaded again', async () => {
   await user.click(screen.getByRole('button', { name: /load the new file/ }));
 
   await waitFor(() => {
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Compose file').value).toBe('second');
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Compose file' }).value).toBe('second');
   });
 });
 
@@ -232,7 +236,8 @@ test('removing a stack keeps its volumes unless each is confirmed', async () => 
   });
   open('/docker/stacks/media');
 
-  await user.click(await screen.findByRole('button', { name: 'Remove stack' }));
+  await user.click(await screen.findByRole('button', { name: 'More actions for media' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Remove stack' }));
   let dialog = within(await screen.findByRole('dialog'));
   expect(await dialog.findByText('Its volumes are kept.')).toBeTruthy();
   expect(dialog.getByText(/outside its volumes and mounted folders are lost/)).toBeTruthy();
@@ -241,7 +246,8 @@ test('removing a stack keeps its volumes unless each is confirmed', async () => 
   await user.type(dialog.getByRole('textbox'), 'media{Enter}');
   expect(bodies).toEqual([{ volumes: [], typed: 'media' }]);
 
-  await user.click(await screen.findByRole('button', { name: 'Remove stack' }));
+  await user.click(await screen.findByRole('button', { name: 'More actions for media' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Remove stack' }));
   dialog = within(await screen.findByRole('dialog'));
   await user.click(await dialog.findByLabelText('Also delete its volumes'));
   expect(dialog.getByText('media_data')).toBeTruthy();

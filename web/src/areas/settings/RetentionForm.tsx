@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import type { ReactNode, SubmitEvent } from 'react';
+import type { ReactNode } from 'react';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { ErrorNotice } from '../../components/ErrorNotice';
+import { FormCard } from '../../components/FormCard';
 import { ResourceView } from '../../components/ResourceView';
 import { toApiError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
@@ -24,8 +24,7 @@ function RetentionFields({ firstDays }: { firstDays: number }): ReactNode {
     setIsSaved(true);
   };
 
-  const submit = (event: SubmitEvent<HTMLFormElement>): void => {
-    event.preventDefault();
+  const submit = (): void => {
     setError(null);
     setIsSaved(false);
     if (Number(days) < savedDays) {
@@ -40,7 +39,13 @@ function RetentionFields({ firstDays }: { firstDays: number }): ReactNode {
 
   return (
     <>
-      <form className="fields" onSubmit={submit}>
+      <FormCard
+        title="History of readings"
+        action="Save"
+        error={error}
+        status={isSaved && 'Saved'}
+        onSubmit={submit}
+      >
         <label>
           Days to keep
           <input
@@ -59,17 +64,10 @@ function RetentionFields({ firstDays }: { firstDays: number }): ReactNode {
             }}
           />
         </label>
-        <p id="days-help" className="secondary">
+        <p id="days-help" className="text-sm text-muted-foreground">
           From 1 to 365. This is for the charts on Overview.
         </p>
-        {error !== null && <ErrorNotice error={error} />}
-        <div className="row">
-          <button type="submit" className="primary">
-            Save
-          </button>
-          <span role="status">{isSaved && 'Saved'}</span>
-        </div>
-      </form>
+      </FormCard>
       {isConfirming && (
         <ConfirmDialog
           title="Delete older history?"
@@ -94,11 +92,8 @@ export function RetentionForm(): ReactNode {
   const retention = useResource(fetchRetention);
 
   return (
-    <section className="panel">
-      <h2>History of readings</h2>
-      <ResourceView resource={retention}>
+    <ResourceView resource={retention}>
         {(loaded) => <RetentionFields firstDays={loaded.days} />}
       </ResourceView>
-    </section>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ReactNode, SubmitEvent } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { Button } from '../../components/ui/button';
 import { saveVariables } from './api';
 import type { EditFormProps } from './ComposeForm';
 import { useAction } from './useAction';
@@ -21,23 +22,23 @@ export function VariablesForm(props: EditFormProps): ReactNode {
   };
 
   return (
-    <form className="panel" onSubmit={save}>
-      <p className="secondary">
+    <form className="flex flex-col gap-3.5" onSubmit={save}>
+      <p className="text-sm text-muted-foreground">
         A value is used exactly as you type it. Comments in the file are kept.
       </p>
       <VariablesEditor variables={variables} onChange={setVariables} />
       {error !== null && <ErrorNotice error={error} />}
-      <div className="row">
-        <button type="submit" className="primary" aria-disabled={isBusy}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="default" aria-disabled={isBusy}>
           Save values
-        </button>
-        <button type="button" onClick={onCancel}>
+        </Button>
+        <Button onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
         {error?.code === 'changed_outside' && (
-          <button type="button" onClick={onReload}>
+          <Button onClick={onReload}>
             Drop my edit and load the new file
-          </button>
+          </Button>
         )}
       </div>
     </form>

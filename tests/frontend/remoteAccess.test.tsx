@@ -87,9 +87,11 @@ test('a new device is shown once and its key leaves the page on closing', async 
   });
   render(<RemoteAccessPage />);
 
+  await user.click(await screen.findByRole('button', { name: 'Add device' }));
   await user.type(await screen.findByLabelText('Name'), 'Laptop');
   await user.click(screen.getByLabelText('Use this server for DNS'));
-  await user.click(screen.getByRole('button', { name: 'Add device' }));
+  const form = within(screen.getByRole('dialog', { name: 'Add a device' }));
+  await user.click(form.getByRole('button', { name: 'Add device' }));
 
   expect(addDevice).toHaveBeenCalledWith({ name: 'Laptop', uses_server_dns: true });
   const dialog = await screen.findByRole('dialog', { name: 'Connect Laptop' });
@@ -108,9 +110,10 @@ test('revoking asks first and says when it is done', async () => {
   });
   render(<RemoteAccessPage />);
 
-  await user.click(await screen.findByRole('button', { name: 'Revoke Phone' }));
+  await user.click(await screen.findByRole('button', { name: 'Actions for Phone' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Revoke' }));
   expect(calls).not.toContain('DELETE /api/remote-access/devices/1');
-  await user.click(screen.getByRole('button', { name: 'Revoke device' }));
+  await user.click(await screen.findByRole('button', { name: 'Revoke device' }));
 
   expect(await screen.findByText('Phone can no longer connect.')).toBeTruthy();
 });
@@ -128,12 +131,13 @@ test('a revoked device that the file still lists is explained', async () => {
   });
   render(<RemoteAccessPage />);
 
-  await user.click(await screen.findByRole('button', { name: 'Revoke Phone' }));
-  await user.click(screen.getByRole('button', { name: 'Revoke device' }));
+  await user.click(await screen.findByRole('button', { name: 'Actions for Phone' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Revoke' }));
+  await user.click(await screen.findByRole('button', { name: 'Revoke device' }));
 
   expect(await screen.findByText(explanation)).toBeTruthy();
   await waitFor(() => {
-    expect(screen.queryByRole('button', { name: 'Revoke Phone', hidden: true })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Actions for Phone', hidden: true })).toBeNull();
   });
   expect(screen.queryByText('Phone can no longer connect.')).toBeNull();
 });

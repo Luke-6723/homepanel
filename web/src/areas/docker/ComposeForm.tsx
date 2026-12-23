@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ReactNode, SubmitEvent } from 'react';
 
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { Button } from '../../components/ui/button';
 import { saveCompose } from './api';
 import type { StackFiles } from './api';
 import { useAction } from './useAction';
@@ -29,11 +30,11 @@ export function ComposeForm(props: EditFormProps): ReactNode {
   };
 
   return (
-    <form className="panel" onSubmit={save}>
+    <form className="flex flex-col gap-3.5" onSubmit={save}>
       <label>
         Compose file
         <textarea
-          className="docker-code"
+          className="h-105 w-full resize-y py-2.5 font-mono text-[13px] leading-normal"
           required
           spellCheck={false}
           autoCapitalize="none"
@@ -44,17 +45,17 @@ export function ComposeForm(props: EditFormProps): ReactNode {
         />
       </label>
       {error !== null && <ErrorNotice error={error} />}
-      <div className="row">
-        <button type="submit" className="primary" aria-disabled={isBusy}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="default" aria-disabled={isBusy}>
           Save compose file
-        </button>
-        <button type="button" onClick={onCancel}>
+        </Button>
+        <Button onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
         {error?.code === 'changed_outside' && (
-          <button type="button" onClick={onReload}>
+          <Button onClick={onReload}>
             Drop my edit and load the new file
-          </button>
+          </Button>
         )}
       </div>
     </form>

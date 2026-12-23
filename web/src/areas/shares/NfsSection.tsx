@@ -1,8 +1,15 @@
+import { FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { EmptyState } from '../../components/EmptyState';
+import { Notice } from '../../components/Notice';
+import { Section } from '../../components/Section';
+import { Button } from '../../components/ui/button';
+import { ActionMenu, MenuItem } from '../../components/ui/menu';
+import { Table, TableCell, TableHead, TableRow, TableRowHead } from '../../components/ui/table';
 import { removeExport } from './api';
 import type { Nfs, NfsExport } from './api';
 import { ExportForm } from './ExportForm';
@@ -19,33 +26,37 @@ function ExportRow({ entry, onEdit, onRemove }: ExportRowProps): ReactNode {
   const { path, clients } = entry.settings;
 
   return (
-    <tr>
-      <th scope="row">
+    <TableRow>
+      <TableRowHead>
         {path}
-        {entry.file !== MAIN_FILE && <span className="secondary line">Stored in {entry.file}</span>}
-      </th>
-      <td>
+        {entry.file !== MAIN_FILE && (
+          <span className="block font-normal text-muted-foreground">Stored in {entry.file}</span>
+        )}
+      </TableRowHead>
+      <TableCell className="wrap-anywhere">
         {clients.map((client, index) => (
-          <span key={index} className="line">
+          <span key={index} className="block">
             {client.host}
-            <span className="secondary line">
+            <span className="block text-muted-foreground">
               {client.is_writable && 'Read and write'}
               {!client.is_writable && 'Read only'}
             </span>
           </span>
         ))}
-      </td>
-      <td className="shares-actions">
-        <div className="row">
-          <button type="button" aria-label={`Edit the export ${path}`} onClick={onEdit}>
+      </TableCell>
+      <TableCell className="text-right">
+        <ActionMenu label={`Actions for the export ${path}`}>
+          <MenuItem onClick={onEdit}>
+            <Pencil />
             Edit
-          </button>
-          <button type="button" aria-label={`Remove the export ${path}`} onClick={onRemove}>
+          </MenuItem>
+          <MenuItem variant="destructive" onClick={onRemove}>
+            <Trash2 />
             Remove
-          </button>
-        </div>
-      </td>
-    </tr>
+          </MenuItem>
+        </ActionMenu>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -59,21 +70,17 @@ export function NfsSection({ nfs, onChanged }: NfsSectionProps): ReactNode {
   const [removing, setRemoving] = useState<NfsExport | null>(null);
   const [message, setMessage] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
-  // The dialog gives focus back when it closes, and only then can the heading take it.
+  // The row that had the focus is gone then, so the heading takes it.
   const isRemoved = useRef(false);
 
-  const close = (): void => {
+  const finish = (done: string): void => {
     setOpen(null);
-    heading.current?.focus();
+    setMessage(done);
+    onChanged();
   };
   /** Loads again, because a refused change often means that the page is out of date. */
   const cancel = (): void => {
-    close();
-    onChanged();
-  };
-  const finish = (done: string): void => {
-    close();
-    setMessage(done);
+    setOpen(null);
     onChanged();
   };
   const show = (known: NfsExport | null): void => {
@@ -82,75 +89,74 @@ export function NfsSection({ nfs, onChanged }: NfsSectionProps): ReactNode {
   };
 
   return (
-    <section className="shares-section">
-      <div className="row shares-heading">
-        <h2 ref={heading} tabIndex={-1}>
-          NFS exports
-        </h2>
-        {open === null && (
-          <button
-            type="button"
-            className="primary"
+    <>
+      {!nfs.is_running && (
+        <Notice title="The NFS server is not running">
+          <p>
+            Nobody can connect. Start nfs-server.service under <Link to="/services">Services</Link>.
+          </p>
+        </Notice>
+      )}
+      <Section
+        title="NFS exports"
+        description="For other Linux computers and media players."
+        headingRef={heading}
+        status={message}
+        action={
+          <Button
+            variant="default"
             onClick={() => {
               show(null);
             }}
           >
+            <Plus />
             Add export
-          </button>
+          </Button>
+        }
+      >
+        {nfs.exports.length === 0 && (
+          <EmptyState Icon={FolderOpen}>There are no NFS exports yet.</EmptyState>
         )}
-      </div>
-      <p className="secondary">For other Linux computers and media players.</p>
-      <p role="status">{message}</p>
-      {!nfs.is_running && (
-        <p className="notice shares-warning">
-          <span>
-            The NFS server is not running, so nobody can connect. Start nfs-server.service under{' '}
-            <Link to="/services">Services</Link>.
-          </span>
-        </p>
-      )}
+        {nfs.exports.length > 0 && (
+          <Table>
+            <thead>
+              <tr>
+                <TableHead>Folder</TableHead>
+                <TableHead>Clients</TableHead>
+                <TableHead className="w-16">
+                  <span className="visually-hidden">Actions</span>
+                </TableHead>
+              </tr>
+            </thead>
+            <tbody>
+              {nfs.exports.map((entry) => (
+                <ExportRow
+                  key={`${entry.file} ${String(entry.line)}`}
+                  entry={entry}
+                  onEdit={() => {
+                    show(entry);
+                  }}
+                  onRemove={() => {
+                    setMessage('');
+                    setRemoving(entry);
+                  }}
+                />
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Section>
 
       {open !== null && (
         <ExportForm
-          key={open.known?.line}
           nfs={nfs}
           known={open.known}
-          onCancel={cancel}
+          onClose={cancel}
           onSaved={() => {
             finish('The export is saved.');
           }}
         />
       )}
-
-      {nfs.exports.length === 0 && <p>There are no NFS exports yet.</p>}
-      {nfs.exports.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Folder</th>
-              <th scope="col">Clients</th>
-              <th scope="col" className="shares-actions">
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {nfs.exports.map((entry) => (
-              <ExportRow
-                key={`${entry.file} ${String(entry.line)}`}
-                entry={entry}
-                onEdit={() => {
-                  show(entry);
-                }}
-                onRemove={() => {
-                  setRemoving(entry);
-                }}
-              />
-            ))}
-          </tbody>
-        </table>
-      )}
-
       {removing !== null && (
         <ConfirmDialog
           title={`Remove the export ${removing.settings.path}?`}
@@ -163,6 +169,7 @@ export function NfsSection({ nfs, onChanged }: NfsSectionProps): ReactNode {
             setRemoving(null);
             if (isRemoved.current) {
               isRemoved.current = false;
+              heading.current?.focus();
               finish(`The export ${removing.settings.path} is removed.`);
             }
           }}
@@ -173,6 +180,6 @@ export function NfsSection({ nfs, onChanged }: NfsSectionProps): ReactNode {
           </p>
         </ConfirmDialog>
       )}
-    </section>
+    </>
   );
 }

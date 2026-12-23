@@ -1,10 +1,12 @@
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { FormDialog } from '../../components/FormDialog';
 import { saveExport } from './api';
 import type { ExportClient, Nfs, NfsExport } from './api';
-import { FormPanel } from './FormPanel';
 import { useSave } from './useSave';
+import { Button } from '../../components/ui/button';
 
 const newClient: ExportClient = {
   host: '',
@@ -28,8 +30,8 @@ function ClientFields(props: ClientFieldsProps): ReactNode {
   }
 
   return (
-    <fieldset className="shares-client">
-      <legend>Client {number}</legend>
+    <fieldset className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2">
+      <legend className="px-1 text-sm font-semibold">Client {number}</legend>
       <label>
         Address, network or name
         <input
@@ -56,7 +58,7 @@ function ClientFields(props: ClientFieldsProps): ReactNode {
           <option value="ro">Read only</option>
         </select>
       </label>
-      <label className="wide">
+      <label className="sm:col-span-2">
         Other options, with commas between them
         <input
           autoComplete="off"
@@ -69,14 +71,14 @@ function ClientFields(props: ClientFieldsProps): ReactNode {
         />
       </label>
       {canRemove && (
-        <button
-          type="button"
-          className="fit"
+        <Button
+          size="sm"
+          className="justify-self-start"
           aria-label={`Remove client ${String(number)}`}
           onClick={onRemove}
         >
           Remove
-        </button>
+        </Button>
       )}
     </fieldset>
   );
@@ -87,10 +89,10 @@ interface ExportFormProps {
   /** Empty for a new export. */
   known: NfsExport | null;
   onSaved: () => void;
-  onCancel: () => void;
+  onClose: () => void;
 }
 
-export function ExportForm({ nfs, known, onSaved, onCancel }: ExportFormProps): ReactNode {
+export function ExportForm({ nfs, known, onSaved, onClose }: ExportFormProps): ReactNode {
   const [path, setPath] = useState(known?.settings.path ?? '');
   const [clients, setClients] = useState(known?.settings.clients ?? [newClient]);
   const save = useSave(onSaved);
@@ -122,13 +124,13 @@ export function ExportForm({ nfs, known, onSaved, onCancel }: ExportFormProps): 
   };
 
   return (
-    <FormPanel
+    <FormDialog
       title={title}
       action={action}
       error={save.error}
-      isSaving={save.isSaving}
+      isBusy={save.isSaving}
       onSubmit={submit}
-      onCancel={onCancel}
+      onClose={onClose}
     >
       <label>
         Folder on the server
@@ -145,7 +147,7 @@ export function ExportForm({ nfs, known, onSaved, onCancel }: ExportFormProps): 
         />
       </label>
       {known !== null && known.defaults !== '' && (
-        <p className="secondary">These options apply to every client: {known.defaults}</p>
+        <p className="text-sm text-muted-foreground">These options apply to every client: {known.defaults}</p>
       )}
       {clients.map((client, index) => (
         <ClientFields
@@ -162,19 +164,19 @@ export function ExportForm({ nfs, known, onSaved, onCancel }: ExportFormProps): 
           }}
         />
       ))}
-      <button
-        type="button"
-        className="fit"
+      <Button
+        className="self-start"
         onClick={() => {
           setClients((current) => [...current, newClient]);
         }}
       >
+        <Plus />
         Add client
-      </button>
-      <p className="secondary">
+      </Button>
+      <p className="text-sm text-muted-foreground">
         NFS has no passwords. Everybody at these addresses can connect, so name only computers and
         networks you trust. * means everybody.
       </p>
-    </FormPanel>
+    </FormDialog>
   );
 }

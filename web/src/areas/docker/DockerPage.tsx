@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
 import { Link, Route, Routes } from 'react-router';
 
+import { Notice } from '../../components/Notice';
 import { PageTitle } from '../../components/PageTitle';
 import { ResourceView } from '../../components/ResourceView';
+import { Section } from '../../components/Section';
+import { Card } from '../../components/ui/card';
 import { ViewTabs } from '../../components/ViewTabs';
 import { useLive } from '../../lib/useLive';
 import { NotFoundPage } from '../../pages/NotFoundPage';
@@ -29,10 +32,12 @@ const views = [
 
 function Stopped(): ReactNode {
   return (
-    <p>
-      Docker is installed, but it does not answer. Start <strong>docker.service</strong> under{' '}
-      <Link to="/services">Services</Link>. This page notices by itself.
-    </p>
+    <Notice>
+      <p>
+        Docker is installed, but it does not answer. Start <strong>docker.service</strong> under{' '}
+        <Link to="/services">Services</Link>. This page notices by itself.
+      </p>
+    </Notice>
   );
 }
 
@@ -40,10 +45,9 @@ function StacksAndContainers({ overview }: { overview: Overview }): ReactNode {
   return (
     <>
       <StackTable overview={overview} />
-      <section className="docker-section">
-        <h2>Containers</h2>
+      <Section title="Containers">
         <ContainerTable containers={overview.containers} />
-      </section>
+      </Section>
     </>
   );
 }
@@ -77,7 +81,9 @@ export function DockerPage(): ReactNode {
             <>
               {engine === 'stopped' && <Stopped />}
               {engine === 'missing' && (
-                <InstallSoftware software="docker" onInstalled={live.reload} />
+                <Card className="p-5">
+                  <InstallSoftware software="docker" onInstalled={live.reload} />
+                </Card>
               )}
             </>
           )}
