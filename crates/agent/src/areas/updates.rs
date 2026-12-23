@@ -8,7 +8,7 @@ use std::{
         mpsc::{self, Receiver, Sender},
     },
     thread,
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use homepanel_protocol::{
@@ -32,6 +32,7 @@ use crate::{
     service::unix_time,
     settings,
     stream::{StreamChannel, StreamError},
+    work::{WorkBoard, WorkGuard},
 };
 
 const AREA: &str = "updates";
@@ -41,6 +42,9 @@ const RUNNING_CHECK_INTERVAL: Duration = Duration::from_millis(500);
 /// Ubuntu downloads the lists once a day itself. This only steps in when it does not.
 const MAX_LIST_AGE_SECONDS: i64 = 36 * 60 * 60;
 const DOWNLOAD_RETRY_SECONDS: i64 = 6 * 60 * 60;
+const INSTALLING: &str = "installing packages";
+/// A server that is still here after this did not restart, so other work may start again.
+const REBOOT_TIME_LIMIT: Duration = Duration::from_secs(10 * 60);
 
 type PackageState = Vec<Option<SystemTime>>;
 
@@ -52,6 +56,10 @@ pub struct Updates {
     pending: Mutex<Option<(PackageState, Pending)>>,
     /// Held while an installation or a restart is started, so that only one can be.
     starting: Mutex<()>,
+    work: WorkBoard,
+    /// Held until the unit that installs packages ends.
+    installing: Mutex<Option<WorkGuard>>,
+    rebooting: Mutex<Option<(WorkGuard, Instant)>>,
     wake: Sender<()>,
     woken: Mutex<Option<Receiver<()>>>,
 }
@@ -65,16 +73,52 @@ impl Updates {
         let folder = dependencies.state_directory.join(AREA);
         let (wake, woken) = mpsc::channel();
 
-        Self {
+        let updates = Self {
             database: Arc::clone(&dependencies.database),
             problems: Arc::clone(&dependencies.problems),
             runs: Runs::new(folder, Arc::clone(&machine)),
             machine,
             pending: Mutex::new(None),
             starting: Mutex::new(()),
+            work: dependencies.work.clone(),
+            installing: Mutex::new(None),
+            rebooting: Mutex::new(None),
             wake,
             woken: Mutex::new(Some(woken)),
+        };
+        updates.hold_if_installing();
+
+        updates
+    }
+
+    /// An installation goes on when the agent restarts, and can restart it once more.
+    fn hold_if_installing(&self) {
+        if !self.may_be_installing() {
+            return;
         }
+
+        match self.work.begin_disruptive(INSTALLING) {
+            Ok(guard) => *lock(&self.installing) = Some(guard),
+            Err(error) => tracing::error!("could not hold back other work: {error:?}"),
+        }
+    }
+
+    /// Without an answer from systemd it counts as running when it has no result yet.
+    fn may_be_installing(&self) -> bool {
+        self.machine.is_unit_running().unwrap_or_else(|error| {
+            tracing::warn!("could not ask for the installation: {error}");
+            self.runs.is_running()
+        })
+    }
+
+    /// The caller holds `starting`, or a new installation could lose its guard.
+    fn release_ended_work(&self) {
+        let mut installing = lock(&self.installing);
+        if installing.is_some() && !self.runs.is_running() && !self.may_be_installing() {
+            *installing = None;
+        }
+
+        lock(&self.rebooting).take_if(|(_, asked_at)| asked_at.elapsed() > REBOOT_TIME_LIMIT);
     }
 
     /// Starts background work. Called once, inside the async runtime.
@@ -91,7 +135,7 @@ impl Updates {
                 updates.download_old_lists(&mut next_download_at);
 
                 let mut interval = CHECK_INTERVAL;
-                if updates.runs.is_running() {
+                if updates.runs.is_running() || lock(&updates.installing).is_some() {
                     interval = RUNNING_CHECK_INTERVAL;
                 }
                 // Both a message and the end of the wait mean that it is time to look.
@@ -243,13 +287,19 @@ impl Updates {
     ) -> Result<(), AgentError> {
         let _guard = lock(&self.starting);
         self.refuse_while_running()?;
+        *lock(&self.installing) = Some(self.work.begin_disruptive(INSTALLING)?);
 
-        self.runs
+        let started = self
+            .runs
             .start(context.actor, work, arguments)
-            .map_err(|detail| tool_failed("The installation could not be started.", detail))?;
+            .map_err(|detail| tool_failed("The installation could not be started.", detail));
+        if started.is_err() {
+            // systemd can have started the unit without answering in time.
+            self.release_ended_work();
+        }
         self.wake();
 
-        Ok(())
+        started
     }
 
     /// An installation that starts is recorded when it ends, with its result.
@@ -269,10 +319,14 @@ impl Updates {
     fn reboot(&self) -> Result<(), AgentError> {
         let _guard = lock(&self.starting);
         self.refuse_while_running()?;
+        let guard = self.work.begin_disruptive("restarting the server")?;
 
         self.machine
             .reboot()
-            .map_err(|detail| tool_failed("The server could not be restarted.", detail))
+            .map_err(|detail| tool_failed("The server could not be restarted.", detail))?;
+        *lock(&self.rebooting) = Some((guard, Instant::now()));
+
+        Ok(())
     }
 
     fn refuse_while_running(&self) -> Result<(), AgentError> {
@@ -295,7 +349,9 @@ impl Updates {
         let checked = {
             // An installation that is being started has no unit yet and looks interrupted.
             let _guard = lock(&self.starting);
-            self.runs.check()
+            let checked = self.runs.check();
+            self.release_ended_work();
+            checked
         };
         match checked {
             Ok(Some(ended)) => self.record_end(&ended),

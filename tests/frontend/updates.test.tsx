@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
 import { InstallSoftware } from '../../web/src/areas/updates/InstallSoftware';
 import { UpdatesPage } from '../../web/src/areas/updates/UpdatesPage';
@@ -47,6 +47,17 @@ const overview = {
 
 const nothing = { checked_at: 1000, packages: [], held_back: [], reboot: null };
 
+// jsdom has no modal dialogs.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function showModal(): void {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close(): void {
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
+});
+
 beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeSocket);
 });
@@ -90,13 +101,6 @@ test('a running installation shows its output and then what it kept', async () =
 test('a restart needs a confirmation', async () => {
   const user = userEvent.setup();
   const restart = vi.fn(() => new Response(null, { status: 204 }));
-  HTMLDialogElement.prototype.showModal = function showModal(): void {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function close(): void {
-    this.open = false;
-    this.dispatchEvent(new Event('close'));
-  };
   fakeServer({
     'GET /api/updates': () => json({ ...nothing, reboot: { packages: ['linux-base'] } }),
     'POST /api/updates/reboot': restart,
@@ -109,6 +113,26 @@ test('a restart needs a confirmation', async () => {
 
   expect(restart).toHaveBeenCalledOnce();
   expect(await screen.findByText(/The server is restarting/)).toBeTruthy();
+});
+
+test('a refusal says what the server is busy with', async () => {
+  const user = userEvent.setup();
+  const message = 'The server is busy: preparing a disk. Try again when that is done.';
+  const refuse = (): Response => json({ code: 'invalid_input', message, detail: null }, 422);
+  fakeServer({
+    'GET /api/updates': () => json(overview),
+    'POST /api/updates/reboot': refuse,
+    'POST /api/updates/install': refuse,
+  });
+  render(<UpdatesPage />);
+
+  await user.click(await screen.findByRole('button', { name: 'Install all updates' }));
+  expect((await screen.findByRole('alert')).textContent).toBe(message);
+
+  await user.click(screen.getByRole('button', { name: 'Restart server' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  await user.click(dialog.getByRole('button', { name: 'Restart server' }));
+  expect((await dialog.findByRole('alert')).textContent).toBe(message);
 });
 
 test('nothing to install is said plainly', async () => {
