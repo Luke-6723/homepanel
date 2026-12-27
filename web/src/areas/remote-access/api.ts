@@ -22,7 +22,7 @@ const setupSchema = z.object({
   addresses: z.array(z.string()),
   state: z.enum(['turned_off', 'starting', 'up', 'down']),
   outside_change: z.string().nullable(),
-  proxy: z.enum(['open', 'closed', 'no_nginx']),
+  proxy: z.enum(['open', 'closed', 'refused', 'unknown']),
   is_ufw_enabled: z.boolean(),
   devices: z.array(deviceSchema),
 });

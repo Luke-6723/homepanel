@@ -55,9 +55,14 @@ pub struct Setup {
 }
 
 impl Setup {
-    pub fn addresses_of(&self, number: u8) -> Vec<IpAddr> {
+    pub fn ipv4_address_of(&self, number: u8) -> Ipv4Addr {
         let [first, second, third, _] = self.ipv4_network.octets();
-        let mut addresses = vec![IpAddr::from([first, second, third, number])];
+
+        Ipv4Addr::new(first, second, third, number)
+    }
+
+    pub fn addresses_of(&self, number: u8) -> Vec<IpAddr> {
+        let mut addresses = vec![IpAddr::V4(self.ipv4_address_of(number))];
         if let Some(network) = self.ipv6_network {
             let address = u128::from(network) | u128::from(number);
             addresses.push(IpAddr::V6(Ipv6Addr::from(address)));

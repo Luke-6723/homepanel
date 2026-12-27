@@ -5,6 +5,7 @@ pub mod dns;
 mod events;
 pub mod keys;
 pub mod network;
+pub mod proxy;
 pub mod store;
 mod targets;
 
@@ -46,7 +47,6 @@ use crate::{
 const AREA: &str = "remote_access";
 const CONFIG_DIRECTORY: &str = "/etc/wireguard";
 const PROXY_FILE: &str = "/etc/homepanel/nginx/remote-access.conf";
-const NGINX: &str = "/usr/sbin/nginx";
 const UFW_SETTINGS: &str = "/etc/ufw/ufw.conf";
 const SOFTWARE: [&str; 3] = ["/usr/bin/wg", "/usr/bin/wg-quick", "/usr/sbin/nft"];
 const CHECK_INTERVAL: Duration = Duration::from_secs(60);
@@ -222,7 +222,7 @@ impl RemoteAccess {
             addresses: to_texts(&setup.addresses_of(SERVER_NUMBER)),
             state,
             outside_change: outside_change(&stored)?.map(|(_, difference)| difference),
-            proxy: proxy_access(setup),
+            proxy: proxy_access(setup, state, usage),
             is_ufw_enabled: is_ufw_enabled(),
             devices,
         })
@@ -505,7 +505,7 @@ impl RemoteAccess {
 
     /// Remote access works without this, so a failure only shows on the page.
     fn open_proxy(&self, context: &Context<'_>, setup: &Setup) {
-        if !Path::new(NGINX).exists() {
+        if !proxy::is_nginx_running() {
             return;
         }
         let target = proxy_target();
@@ -795,9 +795,9 @@ fn remove_rules(setup: &Setup) {
     }
 }
 
-fn proxy_access(setup: &Setup) -> ProxyAccess {
-    if !Path::new(NGINX).exists() {
-        return ProxyAccess::NoNginx;
+fn proxy_access(setup: &Setup, state: InterfaceState, usage: &Usage) -> ProxyAccess {
+    if !proxy::is_nginx_running() {
+        return other_proxy_access(setup, state, usage);
     }
     let target = proxy_target();
     let is_written = fs::read_to_string(&target.path)
@@ -807,6 +807,17 @@ fn proxy_access(setup: &Setup) -> ProxyAccess {
     }
 
     ProxyAccess::Closed
+}
+
+/// The server only has an address in the VPN while the interface is up.
+fn other_proxy_access(setup: &Setup, state: InterfaceState, usage: &Usage) -> ProxyAccess {
+    if state != InterfaceState::Up {
+        return ProxyAccess::Unknown;
+    }
+    let vpn_address = setup.ipv4_address_of(SERVER_NUMBER);
+    let server_address = usage.server_address().unwrap_or(vpn_address);
+
+    proxy::try_as_device(vpn_address.into(), server_address.into())
 }
 
 fn find_dns(setup: &Setup, server_address: Option<Ipv4Addr>) -> Result<IpAddr, AgentError> {

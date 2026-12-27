@@ -8,11 +8,15 @@ use homepanel_agent::{
         dns,
         keys::KeyPair,
         network::{Ipv4Network, Usage},
+        proxy,
         store::{self, Setup, Stored, StoredDevice},
     },
     database::Database,
 };
-use homepanel_protocol::{SecretText, areas::remote_access::PublicEndpoint};
+use homepanel_protocol::{
+    SecretText,
+    areas::remote_access::{ProxyAccess, PublicEndpoint},
+};
 use tempfile::TempDir;
 
 /// The first key pair of RFC 7748, section 6.1.
@@ -49,6 +53,27 @@ fn stored(devices: Vec<StoredDevice>) -> Stored {
             is_enabled: true,
         },
         devices,
+    }
+}
+
+#[test]
+fn the_panel_address_comes_from_the_web_settings() {
+    let settings = "# written by the installer\nHOMEPANEL_ORIGIN=https://panel.example.com\n";
+
+    assert_eq!(
+        proxy::panel_origin(settings),
+        Some("https://panel.example.com")
+    );
+    assert_eq!(proxy::panel_origin("HOMEPANEL_ORIGIN=--help"), None);
+    assert_eq!(proxy::panel_origin(""), None);
+}
+
+#[test]
+fn only_a_clear_answer_says_whether_the_proxy_lets_devices_in() {
+    assert_eq!(proxy::access_from_status("200"), ProxyAccess::Open);
+    assert_eq!(proxy::access_from_status("403"), ProxyAccess::Refused);
+    for status in ["", "000", "404", "502"] {
+        assert_eq!(proxy::access_from_status(status), ProxyAccess::Unknown);
     }
 }
 

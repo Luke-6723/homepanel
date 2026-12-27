@@ -64,11 +64,20 @@ export function Notices({ setup, onChange }: NoticesProps): ReactNode {
           </p>
         </Notice>
       )}
-      {setup.proxy === 'no_nginx' && (
+      {setup.proxy === 'refused' && (
+        <Notice title="Panel not reachable">
+          <p>
+            Your reverse proxy does not let VPN devices open homepanel yet. Allow{' '}
+            {setup.networks.join(' and ')} there. In Nginx Proxy Manager, add this to the access list
+            that homepanel&apos;s proxy host uses.
+          </p>
+        </Notice>
+      )}
+      {setup.proxy === 'unknown' && setup.state === 'up' && (
         <Notice variant="info" title="Reverse proxy">
           <p>
-            To open homepanel over the VPN, let {setup.networks.join(' and ')} in at your reverse
-            proxy.
+            homepanel could not check whether VPN devices can open it. Your reverse proxy must let{' '}
+            {setup.networks.join(' and ')} in.
           </p>
         </Notice>
       )}

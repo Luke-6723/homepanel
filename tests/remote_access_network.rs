@@ -18,7 +18,7 @@ use homepanel_agent::{
 };
 use homepanel_protocol::{
     AgentError,
-    areas::remote_access::{NewDevice, Overview, PublicEndpoint, Request, Response},
+    areas::remote_access::{NewDevice, Overview, ProxyAccess, PublicEndpoint, Request, Response},
 };
 use tempfile::TempDir;
 
@@ -222,6 +222,24 @@ impl Lab {
     }
 }
 
+/// A reverse proxy of another kind. It lets in the addresses that start with `allowed`.
+fn start_proxy(allowed: &str) -> Child {
+    let program = format!(
+        "from http.server import BaseHTTPRequestHandler, HTTPServer
+class Proxy(BaseHTTPRequestHandler):
+    def do_GET(self):
+        is_allowed = self.client_address[0].startswith('{allowed}')
+        self.send_response(200 if is_allowed else 403)
+        self.end_headers()
+HTTPServer(('0.0.0.0', 8443), Proxy).serve_forever()"
+    );
+
+    Command::new("python3")
+        .args(["-c", &program])
+        .spawn()
+        .unwrap()
+}
+
 /// Starts over at once. By itself WireGuard takes 15 seconds to notice a server that restarted.
 fn reconnect_phone() {
     run("ip netns exec phone wg setconf tunnel /run/phone.conf");
@@ -252,6 +270,34 @@ fn assert_still_listed(outcome: Result<Response, AgentError>) {
 
     assert!(message.contains("Phone is disconnected"), "{message}");
     assert!(message.contains("still lists it"), "{message}");
+}
+
+#[test]
+#[ignore = "needs root, see tests/remote_access_network.sh"]
+fn the_page_tells_whether_another_proxy_lets_devices_in() {
+    let lab = Lab::new();
+    let access = || lab.overview().setup.unwrap().proxy;
+    fs::write(
+        "/etc/homepanel/web.env",
+        "HOMEPANEL_ORIGIN=http://panel.example.com:8443\n",
+    )
+    .unwrap();
+    assert_eq!(access(), ProxyAccess::Unknown);
+
+    for (allowed, expected) in [
+        ("192.0.2.", ProxyAccess::Refused),
+        ("10.77.77.", ProxyAccess::Open),
+    ] {
+        let mut proxy = start_proxy(allowed);
+        let is_told = happens(|| access() == expected);
+        proxy.kill().unwrap();
+        proxy.wait().unwrap();
+        assert!(is_told, "{expected:?}");
+    }
+
+    lab.request(Request::SetEnabled(false)).unwrap();
+    assert_eq!(access(), ProxyAccess::Unknown);
+    assert!(!fs::exists("/etc/homepanel/nginx").unwrap());
 }
 
 fn routing_rules() -> String {

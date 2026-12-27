@@ -158,3 +158,24 @@ test('an interface that is down can be started, and a refusal is shown', async (
     expect(screen.getByText('The port is in use.')).toBeTruthy();
   });
 });
+
+test('a reverse proxy that refuses VPN devices is explained with the range to allow', async () => {
+  fakeServer({
+    'GET /api/remote-access': () => json({ ...overview, setup: { ...setup, proxy: 'refused' } }),
+  });
+  render(<RemoteAccessPage />, { wrapper: MemoryRouter });
+
+  expect(await screen.findByText('Panel not reachable')).toBeTruthy();
+  expect(screen.getByText(/Allow 10\.77\.0\.0\/24 there/)).toBeTruthy();
+});
+
+test('an unchecked reverse proxy is only mentioned while remote access is up', async () => {
+  fakeServer({
+    'GET /api/remote-access': () =>
+      json({ ...overview, setup: { ...setup, state: 'turned_off', proxy: 'unknown' } }),
+  });
+  render(<RemoteAccessPage />, { wrapper: MemoryRouter });
+
+  expect(await screen.findByText('UDP port 51820')).toBeTruthy();
+  expect(screen.queryByText('Reverse proxy')).toBeNull();
+});

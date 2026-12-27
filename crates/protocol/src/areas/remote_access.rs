@@ -99,14 +99,17 @@ pub enum InterfaceState {
     Down,
 }
 
-/// Whether nginx lets devices open the panel.
+/// Whether the reverse proxy lets devices open the panel.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProxyAccess {
     Open,
+    /// The server's own nginx does not read homepanel's list of networks.
     Closed,
-    /// nginx is not installed, so another proxy must let the networks in.
-    NoNginx,
+    /// Another proxy refuses the networks. homepanel cannot change that one.
+    Refused,
+    /// Another proxy gave no clear answer, or remote access is not up.
+    Unknown,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
