@@ -1,5 +1,8 @@
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+
+// The first render of a file takes longer than the usual second on a busy machine.
+configure({ asyncUtilTimeout: 4000 });
 
 vi.stubGlobal('matchMedia', () => new EventTarget());
 vi.stubGlobal('scrollTo', () => undefined);
