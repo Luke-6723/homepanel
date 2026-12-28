@@ -4,6 +4,7 @@ mod alerts;
 mod cooling;
 mod docker;
 mod graphics;
+mod lights;
 mod logs;
 mod metrics;
 mod remote_access;
@@ -26,6 +27,7 @@ pub fn routes() -> Router<AppState> {
         .nest("/storage", storage::routes())
         .nest("/cooling", cooling::routes())
         .nest("/graphics", graphics::routes())
+        .nest("/lights", lights::routes())
         .nest("/docker", docker::routes())
         .nest("/shares", shares::routes())
         .nest("/updates", updates::routes())

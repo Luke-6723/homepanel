@@ -20,7 +20,7 @@ lettre = { version = "0.11.26", default-features = false, features = ["aws-lc-rs
 # Only for its features: ureq writes full addresses to the log at the trace level.
 log = { version = "0.4", features = ["max_level_debug", "release_max_level_debug"] }
 mime_guess = "2.0.5"
-nix = { version = "0.32.0", features = ["fs", "hostname", "user"] }
+nix = { version = "0.32.0", features = ["fs", "hostname", "ioctl", "user"] }
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust-embed = "8.14.0"

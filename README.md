@@ -91,6 +91,16 @@ The card keeps its fan until you turn the curve on. It gets the fan back when th
 stops or crashes, and with `sudo homepanel release-fan`. If the driver hangs, the fan keeps
 its last speed. After an update of the driver, restart the server.
 
+## Lights
+
+The Lights page appears on a server with an ASUS mainboard for AMD processors whose Aura
+light controller is an `AUMA0-E8K4-0101`. The controller takes one color for all its
+lights. Lights that get their color elsewhere, for example from a fan hub, do not change.
+
+homepanel leaves the lights alone until you choose something. After that it sets your
+choice again whenever the server starts. Nothing is stored in the controller, so the
+mainboard's own setting returns when homepanel is gone and the power has been off.
+
 ## Where things are
 
 | Path | Contents |

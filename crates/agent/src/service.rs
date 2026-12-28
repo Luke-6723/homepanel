@@ -383,6 +383,7 @@ impl Service {
             username: username.to_owned(),
             server_name: server_name()?,
             has_graphics_card: self.areas.has_graphics_card(),
+            has_lights: self.areas.has_lights(),
             version: env!("CARGO_PKG_VERSION").to_owned(),
             theme: self.load_settings()?.theme,
         })

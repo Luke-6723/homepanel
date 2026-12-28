@@ -4,6 +4,7 @@ pub mod alerts;
 pub mod cooling;
 pub mod docker;
 pub mod graphics;
+pub mod lights;
 pub mod logs;
 pub mod metrics;
 pub mod remote_access;
@@ -25,6 +26,7 @@ pub enum AreaRequest {
     Storage(storage::Request),
     Cooling(cooling::Request),
     Graphics(graphics::Request),
+    Lights(lights::Request),
     Docker(docker::Request),
     Shares(shares::Request),
     Updates(updates::Request),
@@ -42,6 +44,7 @@ pub enum AreaResponse {
     Storage(storage::Response),
     Cooling(cooling::Response),
     Graphics(graphics::Response),
+    Lights(lights::Response),
     Docker(docker::Response),
     Shares(shares::Response),
     Updates(updates::Response),
@@ -59,6 +62,7 @@ pub enum AreaStreamRequest {
     Storage(storage::StreamRequest),
     Cooling(cooling::StreamRequest),
     Graphics(graphics::StreamRequest),
+    Lights(lights::StreamRequest),
     Docker(docker::StreamRequest),
     Shares(shares::StreamRequest),
     Updates(updates::StreamRequest),

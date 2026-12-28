@@ -104,6 +104,16 @@ Each requirement has an ID. A phase is done when its requirements pass.
 - GPU-5: A graphics driver that hangs never holds up the processor's fan.
 - GPU-6: Without an NVIDIA card the navigation does not have the page.
 
+### Lights (LGT)
+
+- LGT-1: The user turns the mainboard's lights off and on, and chooses an effect, a color
+  and a brightness. Each choice takes effect at once.
+- LGT-2: The choice is set again whenever the agent starts. Until the user chooses,
+  homepanel leaves the lights alone. Nothing is stored in the controller itself.
+- LGT-3: Nothing is written to a bus before the controller there is recognised, because
+  the memory modules' settings are on the same kind of bus.
+- LGT-4: Without a supported controller the navigation does not have the page.
+
 ### Services and logs (SVC)
 
 - SVC-1: Lists systemd services and timers, with search and a failed filter.

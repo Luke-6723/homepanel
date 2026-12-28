@@ -7,6 +7,7 @@ import type { Area } from '../areas/area';
 import { areaGroups, areas, availableAreas, moreAreas, phoneAreas } from '../areas/registry';
 import { signOut, toApiError } from '../lib/api';
 import type { ApiError } from '../lib/api';
+import type { Hardware } from '../lib/hardware';
 import type { Session } from '../lib/schemas';
 import { ErrorNotice } from './ErrorNotice';
 import { Button } from './ui/button';
@@ -87,11 +88,11 @@ function BottomBar({ currentPath, hasBadges }: BottomBarProps): ReactNode {
 interface ShellProps {
   /** Null while the panel finds out who is signed in. */
   session: Session | null;
-  hasGraphicsCard: boolean;
+  hardware: Hardware;
 }
 
 /** The frame around every page. */
-export function Shell({ session, hasGraphicsCard }: ShellProps): ReactNode {
+export function Shell({ session, hardware }: ShellProps): ReactNode {
   const { pathname } = useLocation();
   const shownPath = useRef(pathname);
   const content = useRef<HTMLElement>(null);
@@ -129,7 +130,7 @@ export function Shell({ session, hasGraphicsCard }: ShellProps): ReactNode {
           {areaGroups.map((group) => (
             <div key={group.name} className="flex flex-col gap-0.5">
               <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{group.name}</p>
-              {availableAreas(group.areas, hasGraphicsCard).map((area) => (
+              {availableAreas(group.areas, hardware).map((area) => (
                 <SidebarLink key={area.path} area={area} hasBadge={session !== null} />
               ))}
             </div>

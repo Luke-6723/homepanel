@@ -9,6 +9,7 @@ export const sessionSchema = z.object({
   username: z.string(),
   server_name: z.string(),
   has_graphics_card: z.boolean(),
+  has_lights: z.boolean(),
   version: z.string(),
   theme: themeSchema,
 });

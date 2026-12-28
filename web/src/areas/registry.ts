@@ -1,3 +1,4 @@
+import type { Hardware } from '../lib/hardware';
 import type { Area } from './area';
 
 interface AreaModule {
@@ -8,7 +9,7 @@ interface AreaModule {
 const modules = import.meta.glob<AreaModule>('./*/index.ts', { eager: true });
 
 const groups = [
-  { name: 'Server', paths: ['overview', 'storage', 'shares', 'docker', 'cooling', 'graphics'] },
+  { name: 'Server', paths: ['overview', 'storage', 'shares', 'docker', 'cooling', 'graphics', 'lights'] },
   { name: 'System', paths: ['services', 'logs', 'terminal', 'updates'] },
   { name: 'Manage', paths: ['alerts', 'remote-access', 'activity', 'settings'] },
 ];
@@ -27,8 +28,8 @@ export const areas: Area[] = Object.values(modules)
   .sort((first, second) => order.indexOf(first.path) - order.indexOf(second.path));
 
 /** What the navigation offers on this server. */
-export function availableAreas(offered: Area[], hasGraphicsCard: boolean): Area[] {
-  return offered.filter((area) => hasGraphicsCard || area.needsGraphicsCard !== true);
+export function availableAreas(offered: Area[], hardware: Hardware): Area[] {
+  return offered.filter((area) => area.needs === undefined || hardware[area.needs]);
 }
 
 /** The navigation with its headings. */

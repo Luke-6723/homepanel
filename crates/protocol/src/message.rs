@@ -118,6 +118,8 @@ pub struct SessionInfo {
     pub server_name: String,
     /// Only then the navigation has the graphics card.
     pub has_graphics_card: bool,
+    /// Only then the navigation has the lights.
+    pub has_lights: bool,
     pub version: String,
     pub theme: Theme,
 }

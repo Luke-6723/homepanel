@@ -39,6 +39,9 @@ and need no change.
   15 seconds. Nothing in that loop may wait for the database, a tool or another area.
 - `graphics` has a loop of its own, because a graphics driver can hang. Tests give it a
   simulated card through `Dependencies::find_graphics_card`.
+- `lights` writes to a bus that also reaches the memory modules. It may only write to a
+  controller that `Controller::recognise` accepted. Tests give it a simulated one through
+  `Dependencies::find_lights`.
 - `HOMEPANEL_SYS` replaces `/sys` for the cooling area, to test it with a simulated chip.
 
 ## Frontend

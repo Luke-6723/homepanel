@@ -1,0 +1,43 @@
+.light-dot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.light-dot circle {
+  stroke: var(--input);
+  stroke-width: 1px;
+}
+
+.light-dot-off {
+  fill: transparent;
+}
+
+.light-color svg {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  opacity: 1;
+}
+
+.light-color[aria-pressed='true'] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+input[type='color'].light-custom {
+  width: 56px;
+  padding: 4px;
+  cursor: pointer;
+}
+
+input[type='range'].light-brightness {
+  flex: 1 1 140px;
+  max-width: 360px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  accent-color: var(--link);
+  cursor: pointer;
+}

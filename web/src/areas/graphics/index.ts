@@ -8,5 +8,5 @@ export const area: Area = {
   name: 'Graphics card',
   Icon: Gpu,
   Page: GraphicsPage,
-  needsGraphicsCard: true,
+  needs: 'hasGraphicsCard',
 };

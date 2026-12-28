@@ -7,6 +7,7 @@ import { ErrorNotice } from './components/ErrorNotice';
 import { Shell } from './components/Shell';
 import { fetchSession, sessionEvents, toApiError } from './lib/api';
 import type { LoadOptions } from './lib/api';
+import { hardwareOf, rememberedHardware, rememberHardware } from './lib/hardware';
 import type { Session } from './lib/schemas';
 import { applyTheme } from './lib/theme';
 import { useResource } from './lib/useResource';
@@ -43,13 +44,6 @@ function rememberSignedIn(isSignedIn: boolean): void {
   localStorage.setItem(SIGNED_IN_KEY, String(isSignedIn));
 }
 
-const GRAPHICS_CARD_KEY = 'homepanel-graphics-card';
-
-/** Keeps the navigation from moving when the server has answered. */
-function hadGraphicsCard(): boolean {
-  return localStorage.getItem(GRAPHICS_CARD_KEY) === 'true';
-}
-
 export function App(): ReactNode {
   const start = useResource(findAccess);
   const [laterAccess, setLaterAccess] = useState<Access | null>(null);
@@ -80,7 +74,7 @@ export function App(): ReactNode {
     rememberSignedIn(access.status === 'signed_in');
     if (access.status === 'signed_in') {
       applyTheme(access.session.theme);
-      localStorage.setItem(GRAPHICS_CARD_KEY, String(access.session.has_graphics_card));
+      rememberHardware(hardwareOf(access.session));
     }
   }, [access]);
 
@@ -92,7 +86,7 @@ export function App(): ReactNode {
     return (
       <>
         {start.error === null && wasSignedIn() && (
-          <Shell session={null} hasGraphicsCard={hadGraphicsCard()} />
+          <Shell session={null} hardware={rememberedHardware()} />
         )}
         {start.error === null && (
           <p role="status" className="visually-hidden">
@@ -112,16 +106,16 @@ export function App(): ReactNode {
   }
 
   const { session } = access;
-  const hasGraphicsCard = session.has_graphics_card;
+  const hardware = hardwareOf(session);
 
   return (
     <Routes>
-      <Route element={<Shell session={session} hasGraphicsCard={hasGraphicsCard} />}>
+      <Route element={<Shell session={session} hardware={hardware} />}>
         <Route index element={<Navigate to={`/${areas[0]?.path ?? 'settings'}`} replace />} />
         {areas.map(({ path, Page }) => (
           <Route key={path} path={`${path}/*`} element={<Page />} />
         ))}
-        <Route path="more" element={<MorePage hasGraphicsCard={hasGraphicsCard} />} />
+        <Route path="more" element={<MorePage hardware={hardware} />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

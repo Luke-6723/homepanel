@@ -4,6 +4,7 @@ pub mod alerts;
 pub mod cooling;
 pub mod docker;
 pub mod graphics;
+pub mod lights;
 pub mod logs;
 pub mod metrics;
 pub mod remote_access;
@@ -45,6 +46,7 @@ pub struct Dependencies {
     /// Where the cooling area finds the sensors and fans.
     pub sources: metrics::readings::Sources,
     pub find_graphics_card: graphics::card::Finder,
+    pub find_lights: lights::controller::Finder,
     /// Readable by root only. An area keeps its files in a folder of its own here.
     pub state_directory: PathBuf,
 }
@@ -61,6 +63,7 @@ impl Dependencies {
             docker_tools: docker::Tools::default(),
             sources: metrics::readings::Sources::default(),
             find_graphics_card: Arc::new(graphics::nvidia::find),
+            find_lights: Arc::new(lights::smbus::find),
             state_directory: state_directory.to_owned(),
             database,
         }
@@ -131,6 +134,7 @@ pub struct Areas {
     storage: Arc<storage::Storage>,
     cooling: Arc<cooling::Cooling>,
     graphics: Arc<graphics::Graphics>,
+    lights: Arc<lights::Lights>,
     docker: Arc<docker::Docker>,
     shares: Arc<shares::Shares>,
     updates: Arc<updates::Updates>,
@@ -148,6 +152,7 @@ impl Areas {
             storage: Arc::new(storage::Storage::new(&dependencies)),
             cooling: Arc::new(cooling::Cooling::new(&dependencies)),
             graphics: Arc::new(graphics::Graphics::new(&dependencies)),
+            lights: Arc::new(lights::Lights::new(&dependencies)),
             docker: Arc::new(docker::Docker::new(&dependencies)),
             shares: Arc::new(shares::Shares::new(&dependencies)),
             updates: Arc::new(updates::Updates::new(&dependencies)),
@@ -165,6 +170,7 @@ impl Areas {
         self.storage.start();
         self.cooling.start();
         self.graphics.start();
+        self.lights.start();
         self.docker.start();
         self.shares.start();
         self.updates.start();
@@ -179,6 +185,14 @@ impl Areas {
 
     pub fn has_graphics_card(&self) -> bool {
         self.graphics.has_card()
+    }
+
+    pub fn has_lights(&self) -> bool {
+        self.lights.has_controller()
+    }
+
+    pub fn lights(&self) -> &Arc<lights::Lights> {
+        &self.lights
     }
 
     pub fn alerts(&self) -> &Arc<alerts::Alerts> {
@@ -221,6 +235,10 @@ impl Areas {
                 .graphics
                 .handle(context, request)
                 .map(AreaResponse::Graphics),
+            AreaRequest::Lights(request) => self
+                .lights
+                .handle(context, request)
+                .map(AreaResponse::Lights),
             AreaRequest::Docker(request) => self
                 .docker
                 .handle(context, request)
@@ -271,6 +289,9 @@ impl Areas {
             }
             AreaStreamRequest::Graphics(request) => {
                 self.graphics.stream(username, request, channel).await
+            }
+            AreaStreamRequest::Lights(request) => {
+                self.lights.stream(username, request, channel).await
             }
             AreaStreamRequest::Docker(request) => {
                 self.docker.stream(username, request, channel).await
