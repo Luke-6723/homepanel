@@ -30,7 +30,8 @@ const rules: Rule[] = [
     key: 'temperature',
     name: 'Something is too hot',
     limits: [
-      { key: 'disk_celsius', name: 'Disks, limit in °C', min: 30, max: 80 },
+      { key: 'disk_celsius', name: 'Hard disks, limit in °C', min: 30, max: 80 },
+      { key: 'ssd_celsius', name: 'SSDs, limit in °C', min: 30, max: 80 },
       { key: 'processor_celsius', name: 'Processor, limit in °C', min: 50, max: 110 },
     ],
   },
@@ -44,6 +45,7 @@ function toText(thresholds: Thresholds): Record<keyof Thresholds, string> {
   return {
     disk_used_percent: String(thresholds.disk_used_percent),
     disk_celsius: String(thresholds.disk_celsius),
+    ssd_celsius: String(thresholds.ssd_celsius),
     processor_celsius: String(thresholds.processor_celsius),
   };
 }
@@ -57,6 +59,7 @@ export function RulesForm({ setup, onChanged }: { setup: Setup; onChanged: () =>
     const thresholds = {
       disk_used_percent: Number(limits.disk_used_percent),
       disk_celsius: Number(limits.disk_celsius),
+      ssd_celsius: Number(limits.ssd_celsius),
       processor_celsius: Number(limits.processor_celsius),
     };
     action.run(() => saveRules(chosen, thresholds), 'Saved');

@@ -416,6 +416,18 @@ fn a_reading_around_its_limit_does_not_flap() {
 }
 
 #[test]
+fn an_ssd_may_be_warmer_than_a_hard_disk() {
+    let kinds_at = |celsius| {
+        let mut state = overview(celsius, 10);
+        state.disks[0].is_rotational = false;
+        kinds(&find(&state, &mut Memory::default()))
+    };
+
+    assert_eq!(kinds_at(64), []);
+    assert_eq!(kinds_at(65), [ProblemKind::Temperature]);
+}
+
+#[test]
 fn a_full_filesystem_that_stops_answering_is_still_a_problem() {
     let mut over = Memory::default();
     let mut silent = overview(30, 95);

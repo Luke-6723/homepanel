@@ -949,3 +949,13 @@ async fn limits_are_checked_and_reach_the_other_areas() {
     let connection = Connection::open(folder.path().join("test.db")).unwrap();
     assert_eq!(thresholds::load(&connection).unwrap().disk_used_percent, 80);
 }
+
+#[test]
+fn limits_saved_before_ssds_had_their_own_are_kept() {
+    let saved = r#"{"disk_used_percent":80,"disk_celsius":45,"processor_celsius":90}"#;
+
+    let loaded: Thresholds = serde_json::from_str(saved).unwrap();
+
+    assert_eq!(loaded.disk_celsius, 45);
+    assert_eq!(loaded.ssd_celsius, 65);
+}

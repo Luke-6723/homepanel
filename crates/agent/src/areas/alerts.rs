@@ -706,7 +706,8 @@ fn has_any(rules: &Rules) -> bool {
 fn validate(thresholds: &Thresholds) -> Result<(), AgentError> {
     let checks = [
         ("disk space", thresholds.disk_used_percent, 50..=99),
-        ("disk temperature", thresholds.disk_celsius, 30..=80),
+        ("hard disk temperature", thresholds.disk_celsius, 30..=80),
+        ("SSD temperature", thresholds.ssd_celsius, 30..=80),
         (
             "processor temperature",
             thresholds.processor_celsius,

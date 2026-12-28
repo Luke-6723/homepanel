@@ -17,7 +17,7 @@ const nothingSet = {
     security_updates: true,
     new_address: true,
   },
-  thresholds: { disk_used_percent: 90, disk_celsius: 50, processor_celsius: 85 },
+  thresholds: { disk_used_percent: 90, disk_celsius: 50, ssd_celsius: 65, processor_celsius: 85 },
   discord_app: null,
   discord: null,
   email: null,

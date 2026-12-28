@@ -84,8 +84,16 @@ impl Default for Rules {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Thresholds {
     pub disk_used_percent: u8,
+    /// For hard disks, which wear out sooner in heat than solid state disks do.
     pub disk_celsius: u8,
+    /// Settings from before this limit existed do not have it.
+    #[serde(default = "default_ssd_celsius")]
+    pub ssd_celsius: u8,
     pub processor_celsius: u8,
+}
+
+fn default_ssd_celsius() -> u8 {
+    65
 }
 
 impl Default for Thresholds {
@@ -93,6 +101,7 @@ impl Default for Thresholds {
         Self {
             disk_used_percent: 90,
             disk_celsius: 50,
+            ssd_celsius: default_ssd_celsius(),
             processor_celsius: 85,
         }
     }

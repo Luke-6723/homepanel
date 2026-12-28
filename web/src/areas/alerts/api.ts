@@ -16,6 +16,7 @@ const rulesSchema = z.object({
 const thresholdsSchema = z.object({
   disk_used_percent: z.number(),
   disk_celsius: z.number(),
+  ssd_celsius: z.number(),
   processor_celsius: z.number(),
 });
 

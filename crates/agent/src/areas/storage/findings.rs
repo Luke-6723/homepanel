@@ -68,7 +68,7 @@ pub fn find(
             continue;
         };
         let key = format!("celsius {subject}");
-        let limit = i64::from(thresholds.disk_celsius);
+        let limit = i64::from(celsius_limit(disk, thresholds));
         if is_over(key, celsius, limit, CLEAR_BELOW_CELSIUS) {
             problems.push(warning(
                 ProblemKind::Temperature,
@@ -128,6 +128,14 @@ pub fn find(
     memory.over_limit = still_over;
 
     problems
+}
+
+fn celsius_limit(disk: &Disk, thresholds: Thresholds) -> u8 {
+    if disk.is_rotational {
+        return thresholds.disk_celsius;
+    }
+
+    thresholds.ssd_celsius
 }
 
 /// Every pool and member that should be mounted and is not, by its path.
