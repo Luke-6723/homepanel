@@ -8,7 +8,7 @@ interface AreaModule {
 const modules = import.meta.glob<AreaModule>('./*/index.ts', { eager: true });
 
 const groups = [
-  { name: 'Server', paths: ['overview', 'storage', 'shares', 'docker', 'cooling'] },
+  { name: 'Server', paths: ['overview', 'storage', 'shares', 'docker', 'cooling', 'graphics'] },
   { name: 'System', paths: ['services', 'logs', 'terminal', 'updates'] },
   { name: 'Manage', paths: ['alerts', 'remote-access', 'activity', 'settings'] },
 ];
@@ -25,6 +25,11 @@ const phoneBar: Record<string, string> = {
 export const areas: Area[] = Object.values(modules)
   .map((module) => module.area)
   .sort((first, second) => order.indexOf(first.path) - order.indexOf(second.path));
+
+/** What the navigation offers on this server. */
+export function availableAreas(offered: Area[], hasGraphicsCard: boolean): Area[] {
+  return offered.filter((area) => hasGraphicsCard || area.needsGraphicsCard !== true);
+}
 
 /** The navigation with its headings. */
 export const areaGroups = groups.map(({ name, paths }) => ({

@@ -116,6 +116,8 @@ pub enum ChangeStep {
 pub struct SessionInfo {
     pub username: String,
     pub server_name: String,
+    /// Only then the navigation has the graphics card.
+    pub has_graphics_card: bool,
     pub version: String,
     pub theme: Theme,
 }

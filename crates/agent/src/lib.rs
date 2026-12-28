@@ -28,7 +28,7 @@ use nix::unistd::User;
 
 use crate::{
     accounts::LinuxAccounts,
-    areas::{Areas, Dependencies, cooling, cooling::hardware::FanError},
+    areas::{Areas, Dependencies, cooling, graphics},
     database::Database,
     service::Service,
 };
@@ -53,6 +53,19 @@ pub enum StartError {
     Socket(std::io::Error),
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum ReleaseError {
+    #[error("the processor fan was not given back: {0}")]
+    Processor(cooling::hardware::FanError),
+    #[error("the graphics card's fan was not given back: {0}")]
+    Card(graphics::card::CardError),
+    #[error("no fan was given back, neither the processor's ({processor}) nor the card's ({card})")]
+    Both {
+        processor: cooling::hardware::FanError,
+        card: graphics::card::CardError,
+    },
+}
+
 fn from_environment((name, default): (&str, &str)) -> String {
     env::var(name).unwrap_or_else(|_| default.to_owned())
 }
@@ -72,6 +85,7 @@ pub async fn run() -> Result<(), StartError> {
     dependencies.sources.sys = PathBuf::from(from_environment(SYS));
     let areas = Areas::new(dependencies);
     let service = Arc::new(Service::new(database, Box::new(LinuxAccounts), areas));
+    let stopping = Arc::clone(&service);
     let listener =
         socket::listen(Path::new(&socket_path), web_user.uid).map_err(StartError::Socket)?;
     service.areas().start();
@@ -82,20 +96,32 @@ pub async fn run() -> Result<(), StartError> {
         () = socket::serve(listener, service, web_user.uid) => {}
         result = stop_requested() => result.map_err(StartError::Socket)?,
     }
+    stopping.areas().stop();
 
     Ok(())
 }
 
 /// The service manager runs this whenever the agent has ended, also after a crash.
-pub fn release_fan() -> Result<(), FanError> {
+/// The processor comes first, and neither fan keeps the other from being given back.
+pub fn release_fan() -> Result<(), ReleaseError> {
     let state_directory = PathBuf::from(from_environment(STATE_DIRECTORY));
     let sys = PathBuf::from(from_environment(SYS));
 
-    if cooling::release(&sys, &state_directory)? {
+    let processor = cooling::release(&sys, &state_directory);
+    if matches!(processor, Ok(true)) {
         tracing::info!("the firmware controls the processor fan again");
     }
+    let card = graphics::release(&graphics::nvidia::find, &state_directory);
+    if matches!(card, Ok(true)) {
+        tracing::info!("the graphics card controls its fan again");
+    }
 
-    Ok(())
+    match (processor, card) {
+        (Err(processor), Err(card)) => Err(ReleaseError::Both { processor, card }),
+        (Err(error), Ok(_)) => Err(ReleaseError::Processor(error)),
+        (Ok(_), Err(error)) => Err(ReleaseError::Card(error)),
+        (Ok(_), Ok(_)) => Ok(()),
+    }
 }
 
 async fn stop_requested() -> std::io::Result<()> {

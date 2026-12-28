@@ -91,6 +91,19 @@ Each requirement has an ID. A phase is done when its requirements pass.
   temperature gives full speed, whatever the curve says.
 - COOL-5: Without a fan controller the panel says so, and still shows temperatures.
 
+### Graphics card (GPU)
+
+- GPU-1: Shows the temperature, load, memory and fan speed of an NVIDIA card live and in
+  history, and the programs that use the card. Only the names of programs are shown.
+- GPU-2: The user edits the fan curve in the panel, and can go back to the default curve
+  or to the card's own control. The card has control until the user turns the curve on.
+- GPU-3: The curve is smoothed as in COOL-3. The fan can stand still while the card is
+  cool, and does not start and stop all the time.
+- GPU-4: When the agent stops or crashes, or the fan does not turn, the card gets its
+  fan back. A high measured temperature gives full speed, whatever the curve says.
+- GPU-5: A graphics driver that hangs never holds up the processor's fan.
+- GPU-6: Without an NVIDIA card the navigation does not have the page.
+
 ### Services and logs (SVC)
 
 - SVC-1: Lists systemd services and timers, with search and a failed filter.

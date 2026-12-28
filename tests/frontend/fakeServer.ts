@@ -5,6 +5,7 @@ type Handler = (body: unknown) => Response | Promise<Response>;
 export const session = {
   username: 'alice',
   server_name: 'example',
+  has_graphics_card: true,
   version: '0.1.0',
   theme: 'dark',
 };

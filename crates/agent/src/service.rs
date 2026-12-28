@@ -382,6 +382,7 @@ impl Service {
         Ok(SessionInfo {
             username: username.to_owned(),
             server_name: server_name()?,
+            has_graphics_card: self.areas.has_graphics_card(),
             version: env!("CARGO_PKG_VERSION").to_owned(),
             theme: self.load_settings()?.theme,
         })

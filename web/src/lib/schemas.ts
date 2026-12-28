@@ -8,6 +8,7 @@ export const themeSchema = z.enum(['dark', 'light', 'system']);
 export const sessionSchema = z.object({
   username: z.string(),
   server_name: z.string(),
+  has_graphics_card: z.boolean(),
   version: z.string(),
   theme: themeSchema,
 });

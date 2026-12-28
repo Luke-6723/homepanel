@@ -37,6 +37,8 @@ and need no change.
   polling, and stop live work when the last viewer leaves.
 - systemd kills and restarts the whole agent when the fan loop in `cooling` stands still for
   15 seconds. Nothing in that loop may wait for the database, a tool or another area.
+- `graphics` has a loop of its own, because a graphics driver can hang. Tests give it a
+  simulated card through `Dependencies::find_graphics_card`.
 - `HOMEPANEL_SYS` replaces `/sys` for the cooling area, to test it with a simulated chip.
 
 ## Frontend

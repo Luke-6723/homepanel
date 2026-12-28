@@ -8,6 +8,8 @@ export interface Area {
   name: string;
   Icon: LucideIcon;
   Page: ComponentType;
+  /** Not in the navigation of a server without a graphics card. */
+  needsGraphicsCard?: boolean;
   /** Shows a count beside the name, such as the number of open problems. */
   Badge?: ComponentType;
 }

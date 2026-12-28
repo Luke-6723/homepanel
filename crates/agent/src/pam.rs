@@ -1,5 +1,6 @@
-//! The few libpam calls needed to check a password. Apart from one call in
-//! `areas/terminal/pty.rs`, this is the only module that uses `unsafe`.
+//! The few libpam calls needed to check a password. Apart from
+//! `areas/graphics/nvidia.rs` and one call in `areas/terminal/pty.rs`, this is the only
+//! module that uses `unsafe`.
 #![allow(unsafe_code)]
 
 use std::{

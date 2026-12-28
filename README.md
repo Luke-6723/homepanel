@@ -81,6 +81,16 @@ The firmware keeps the fan until you turn the curve on. It gets the fan back whe
 agent stops, crashes or hangs. `sudo homepanel release-fan` does the same by hand. A kernel
 that hangs completely leaves the fan at its last speed.
 
+## Graphics card
+
+The Graphics card page appears on a server with an NVIDIA card and NVIDIA's own driver. It
+shows the first card. The fan can follow a curve of your own when the driver supports that
+(version 520 or newer).
+
+The card keeps its fan until you turn the curve on. It gets the fan back when the agent
+stops or crashes, and with `sudo homepanel release-fan`. If the driver hangs, the fan keeps
+its last speed. After an update of the driver, restart the server.
+
 ## Where things are
 
 | Path | Contents |
