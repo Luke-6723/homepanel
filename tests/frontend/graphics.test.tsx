@@ -27,10 +27,11 @@ const state = {
     max_points: 8,
     min_celsius: 20,
     max_celsius: 85,
-    min_percent: 30,
+    min_percent: 0,
     full_speed_celsius: 88,
   },
   stop_margin_celsius: 5,
+  lowest_turning_percent: 20,
   is_controlling: false,
   fault: null,
   reading: {

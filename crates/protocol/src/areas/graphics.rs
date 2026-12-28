@@ -54,6 +54,8 @@ pub struct State {
     pub limits: Limits,
     /// How far the card must cool below the first point before the fan stops.
     pub stop_margin_celsius: u8,
+    /// A lower speed in the curve is a fan that stands still.
+    pub lowest_turning_percent: u8,
     /// Whether homepanel sets the fan speed at this moment.
     pub is_controlling: bool,
     /// Why the card does not follow the plan.

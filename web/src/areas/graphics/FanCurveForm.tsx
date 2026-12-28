@@ -61,7 +61,8 @@ export function FanCurveForm({ state }: { state: GraphicsState }): ReactNode {
                 below it.{' '}
               </>
             )}
-            Whatever the curve says, the fan runs at full speed when the card reaches{' '}
+            Below {state.lowest_turning_percent}% the fan stands still, because it cannot turn that
+            slowly. Whatever the curve says, the fan runs at full speed when the card reaches{' '}
             {limits.full_speed_celsius} °C.
           </p>
           {action.error !== null && <ErrorNotice error={action.error} />}

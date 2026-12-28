@@ -42,6 +42,17 @@ pub fn limits() -> Limits {
 
 /// Refuses every curve that could let the processor get too hot.
 pub fn validate(curve: &[CurvePoint]) -> Result<(), String> {
+    if curve.iter().any(|point| point.percent < MIN_PERCENT) {
+        return Err(format!(
+            "Choose fan speeds between {MIN_PERCENT} and 100%, so that the fan never stops."
+        ));
+    }
+
+    validate_shape(curve)
+}
+
+/// The rules for every fan, also for one that may stand still.
+pub fn validate_shape(curve: &[CurvePoint]) -> Result<(), String> {
     if !(MIN_POINTS..=MAX_POINTS).contains(&curve.len()) {
         return Err(format!(
             "A curve has between {MIN_POINTS} and {MAX_POINTS} points."
@@ -53,10 +64,8 @@ pub fn validate(curve: &[CurvePoint]) -> Result<(), String> {
                 "Choose temperatures between {MIN_CELSIUS} and {MAX_CELSIUS} °C."
             ));
         }
-        if !(MIN_PERCENT..=100).contains(&point.percent) {
-            return Err(format!(
-                "Choose fan speeds between {MIN_PERCENT} and 100%, so that the fan never stops."
-            ));
+        if point.percent > 100 {
+            return Err("Choose fan speeds of 100% or less.".to_owned());
         }
     }
     for pair in curve.windows(2) {

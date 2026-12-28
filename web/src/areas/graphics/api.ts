@@ -34,6 +34,7 @@ export const stateSchema = z.object({
   default_curve: curveSchema,
   limits: limitsSchema,
   stop_margin_celsius: z.number(),
+  lowest_turning_percent: z.number(),
   is_controlling: z.boolean(),
   fault: z.string().nullable(),
   reading: readingSchema.nullable(),

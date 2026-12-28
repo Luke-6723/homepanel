@@ -200,12 +200,12 @@ fn ask(areas: &Areas, request: Request) -> Result<Response, AgentError> {
 }
 
 #[test]
-fn the_default_curve_is_allowed_and_too_slow_a_fan_is_not() {
+fn every_speed_that_the_card_accepts_is_allowed() {
     let limits = fan::limits(Some(0));
     assert!(fan::validate(&fan::default_curve(), &limits).is_ok());
 
-    let slow = [(50, 29), (80, 100)].map(|(celsius, percent)| CurvePoint { celsius, percent });
-    assert!(fan::validate(&slow, &limits).is_err());
+    let slow = [(50, 0), (80, 100)].map(|(celsius, percent)| CurvePoint { celsius, percent });
+    assert!(fan::validate(&slow, &limits).is_ok());
     let late = [(50, 30), (86, 100)].map(|(celsius, percent)| CurvePoint { celsius, percent });
     assert!(fan::validate(&late, &limits).is_err());
     assert!(fan::validate(&fan::default_curve(), &fan::limits(Some(35))).is_err());
@@ -269,6 +269,28 @@ fn the_fan_never_stops_when_the_plan_says_so() {
     run(&mut controller(&card, &folder, plan), 1);
 
     assert_eq!(card.now().fixed_percent, Some(30));
+}
+
+#[test]
+fn a_speed_too_low_to_turn_the_fan_stops_it_without_a_fault() {
+    let folder = TempDir::new().unwrap();
+    let card = FakeCard::new(41.0);
+    let plan = Plan {
+        curve: [(30, 0), (80, 100)]
+            .map(|(celsius, percent)| CurvePoint { celsius, percent })
+            .to_vec(),
+        stops_when_cool: false,
+        ..curve_plan()
+    };
+    let mut controller = controller(&card, &folder, plan);
+    // 18 degrees above the first point is 36%, and 2% for each degree.
+    for (celsius, expected) in [(35.0, 0), (39.0, 0), (48.0, 36), (30.0, 0)] {
+        card.change(|card| card.celsius = celsius);
+        run(&mut controller, 300);
+        assert_eq!(card.now().fixed_percent, Some(expected), "at {celsius}");
+    }
+
+    assert_eq!(controller.state().fault, None);
 }
 
 #[test]

@@ -312,6 +312,7 @@ impl Controller {
             default_curve: fan::default_curve(),
             limits: fan::limits(lowest_percent),
             stop_margin_celsius: fan::STOP_MARGIN_CELSIUS,
+            lowest_turning_percent: fan::LOWEST_TURNING_PERCENT,
             is_controlling: self.percent.is_some(),
             fault: self.fault_text(),
             reading: self.reading.clone(),
