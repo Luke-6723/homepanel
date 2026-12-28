@@ -12,6 +12,7 @@ interface CurveChartProps {
   curve: CurvePoint[];
   firmwareCurve: CurvePoint[] | null;
   averageCelsius: number | null;
+  stopsWhenCool?: boolean;
   onMove: (index: number, target: CurvePoint) => void;
 }
 
@@ -24,8 +25,14 @@ function toY(percent: number): string {
   return `${(100 - percent).toFixed(2)}%`;
 }
 
-function Lines({ curve, className }: { curve: CurvePoint[]; className: string }): ReactNode {
-  const points = withEnds(curve);
+interface LinesProps {
+  curve: CurvePoint[];
+  className: string;
+  stopsWhenCool?: boolean;
+}
+
+function Lines({ curve, className, stopsWhenCool = false }: LinesProps): ReactNode {
+  const points = withEnds(curve, stopsWhenCool);
 
   return points.slice(1).map((point, index) => {
     const start = points[index] ?? point;
@@ -43,9 +50,17 @@ function Lines({ curve, className }: { curve: CurvePoint[]; className: string })
   });
 }
 
+function speedAt(curve: CurvePoint[], celsius: number, stopsWhenCool: boolean): number {
+  if (stopsWhenCool && celsius < (curve[0]?.celsius ?? 0)) {
+    return 0;
+  }
+
+  return percentAt(curve, celsius);
+}
+
 /** For the pointer only. The number fields beside it do the same by keyboard. */
 export function CurveChart(props: CurveChartProps): ReactNode {
-  const { curve, firmwareCurve, averageCelsius, onMove } = props;
+  const { curve, firmwareCurve, averageCelsius, stopsWhenCool = false, onMove } = props;
   const plot = useRef<SVGSVGElement>(null);
 
   const drag = (event: PointerEvent<SVGCircleElement>, index: number): void => {
@@ -72,7 +87,7 @@ export function CurveChart(props: CurveChartProps): ReactNode {
           <line key={speed} className="curve-grid" x1="0" x2="100%" y1={toY(speed)} y2={toY(speed)} />
         ))}
         {firmwareCurve !== null && <Lines curve={firmwareCurve} className="curve-firmware" />}
-        <Lines curve={curve} className="curve-own" />
+        <Lines curve={curve} className="curve-own" stopsWhenCool={stopsWhenCool} />
         {averageCelsius !== null && (
           <>
             <line
@@ -85,7 +100,7 @@ export function CurveChart(props: CurveChartProps): ReactNode {
             <circle
               className="curve-now-point"
               cx={toX(averageCelsius)}
-              cy={toY(percentAt(curve, averageCelsius))}
+              cy={toY(speedAt(curve, averageCelsius, stopsWhenCool))}
               r="5"
             />
           </>

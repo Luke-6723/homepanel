@@ -10,7 +10,7 @@ import { useResource } from '../../lib/useResource';
 import { rangesFor } from '../overview/readings';
 import { fetchCoolingHistory } from './api';
 import type { CoolingRange } from './api';
-import { Timeline } from './Timeline';
+import { CoolingTimeline } from './Timeline';
 
 const RECENT_REFRESH_MS = 5000;
 const REFRESH_MS = 60_000;
@@ -81,7 +81,11 @@ export function HistorySection({ hasFan }: { hasFan: boolean }): ReactNode {
                 <p>There is no history for this period yet. The first minute appears shortly.</p>
               )}
               {loaded.points.length > 0 && (
-                <Timeline history={loaded} readingName={readingNameFor(range)} hasFan={hasFan} />
+                <CoolingTimeline
+                  history={loaded}
+                  readingName={readingNameFor(range)}
+                  hasFan={hasFan}
+                />
               )}
             </>
           )}

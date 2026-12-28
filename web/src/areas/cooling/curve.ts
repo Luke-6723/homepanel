@@ -42,16 +42,27 @@ export function movePoint(
   });
 }
 
-/** The curve with its flat ends, from one edge of the chart to the other. */
-export function withEnds(curve: CurvePoint[]): CurvePoint[] {
+/**
+ * The curve with its flat ends, from one edge of the chart to the other. A fan that
+ * stops when it is cool stands still up to the first point.
+ */
+export function withEnds(curve: CurvePoint[], stopsWhenCool = false): CurvePoint[] {
   const first = curve[0];
   const last = curve.at(-1);
   if (first === undefined || last === undefined) {
     return [];
   }
 
+  let start = [{ celsius: CHART_FROM_CELSIUS, percent: first.percent }];
+  if (stopsWhenCool) {
+    start = [
+      { celsius: CHART_FROM_CELSIUS, percent: 0 },
+      { celsius: first.celsius, percent: 0 },
+    ];
+  }
+
   return [
-    { celsius: CHART_FROM_CELSIUS, percent: first.percent },
+    ...start,
     ...curve,
     { celsius: CHART_TO_CELSIUS, percent: last.percent },
   ];

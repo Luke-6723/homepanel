@@ -4,7 +4,16 @@ import { changeJson, getJson } from '../../lib/api';
 import type { LoadOptions } from '../../lib/api';
 import type { HistoryRange } from '../../lib/metrics';
 
-const curveSchema = z.array(z.object({ celsius: z.number(), percent: z.number() }));
+export const curveSchema = z.array(z.object({ celsius: z.number(), percent: z.number() }));
+
+export const limitsSchema = z.object({
+  min_points: z.number(),
+  max_points: z.number(),
+  min_celsius: z.number(),
+  max_celsius: z.number(),
+  min_percent: z.number(),
+  full_speed_celsius: z.number(),
+});
 
 const planSchema = z.object({
   control: z.enum(['firmware', 'curve']),
@@ -16,14 +25,7 @@ export const stateSchema = z.object({
   plan: planSchema,
   default_curve: curveSchema,
   firmware_curve: curveSchema.nullable(),
-  limits: z.object({
-    min_points: z.number(),
-    max_points: z.number(),
-    min_celsius: z.number(),
-    max_celsius: z.number(),
-    min_percent: z.number(),
-    full_speed_celsius: z.number(),
-  }),
+  limits: limitsSchema,
   fans: z.array(z.object({ id: z.string(), name: z.string(), rpm: z.number().nullable() })),
   fan_id: z.string().nullable(),
   is_controlling: z.boolean(),
