@@ -120,6 +120,8 @@ pub struct SessionInfo {
     pub has_graphics_card: bool,
     /// Only then the navigation has the lights.
     pub has_lights: bool,
+    /// Only then the navigation has the GitHub Actions runners.
+    pub has_runners: bool,
     pub version: String,
     pub theme: Theme,
 }

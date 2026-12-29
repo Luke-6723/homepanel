@@ -14,6 +14,7 @@ It covers:
 - alerts by Discord and email
 - remote access with WireGuard
 - the processor fan
+- self-hosted GitHub Actions runners
 
 **Status: early.** It runs on one server so far. [SPEC.md](SPEC.md) lists what each part
 must do. Keep another way into your server, such as SSH.

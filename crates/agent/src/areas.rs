@@ -8,6 +8,7 @@ pub mod lights;
 pub mod logs;
 pub mod metrics;
 pub mod remote_access;
+pub mod runners;
 pub mod services;
 pub mod shares;
 pub mod storage;
@@ -135,6 +136,7 @@ pub struct Areas {
     cooling: Arc<cooling::Cooling>,
     graphics: Arc<graphics::Graphics>,
     lights: Arc<lights::Lights>,
+    runners: Arc<runners::Runners>,
     docker: Arc<docker::Docker>,
     shares: Arc<shares::Shares>,
     updates: Arc<updates::Updates>,
@@ -153,6 +155,7 @@ impl Areas {
             cooling: Arc::new(cooling::Cooling::new(&dependencies)),
             graphics: Arc::new(graphics::Graphics::new(&dependencies)),
             lights: Arc::new(lights::Lights::new(&dependencies)),
+            runners: Arc::new(runners::Runners::new(&dependencies)),
             docker: Arc::new(docker::Docker::new(&dependencies)),
             shares: Arc::new(shares::Shares::new(&dependencies)),
             updates: Arc::new(updates::Updates::new(&dependencies)),
@@ -171,6 +174,7 @@ impl Areas {
         self.cooling.start();
         self.graphics.start();
         self.lights.start();
+        self.runners.start();
         self.docker.start();
         self.shares.start();
         self.updates.start();
@@ -189,6 +193,10 @@ impl Areas {
 
     pub fn has_lights(&self) -> bool {
         self.lights.has_controller()
+    }
+
+    pub fn has_runners(&self) -> bool {
+        self.runners.has_runners()
     }
 
     pub fn lights(&self) -> &Arc<lights::Lights> {
@@ -239,6 +247,10 @@ impl Areas {
                 .lights
                 .handle(context, request)
                 .map(AreaResponse::Lights),
+            AreaRequest::Runners(request) => self
+                .runners
+                .handle(context, request)
+                .map(AreaResponse::Runners),
             AreaRequest::Docker(request) => self
                 .docker
                 .handle(context, request)
@@ -292,6 +304,9 @@ impl Areas {
             }
             AreaStreamRequest::Lights(request) => {
                 self.lights.stream(username, request, channel).await
+            }
+            AreaStreamRequest::Runners(request) => {
+                self.runners.stream(username, request, channel).await
             }
             AreaStreamRequest::Docker(request) => {
                 self.docker.stream(username, request, channel).await

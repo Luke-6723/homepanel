@@ -10,7 +10,7 @@ const modules = import.meta.glob<AreaModule>('./*/index.ts', { eager: true });
 
 const groups = [
   { name: 'Server', paths: ['overview', 'storage', 'shares', 'docker', 'cooling', 'graphics', 'lights'] },
-  { name: 'System', paths: ['services', 'logs', 'terminal', 'updates'] },
+  { name: 'System', paths: ['services', 'runners', 'logs', 'terminal', 'updates'] },
   { name: 'Manage', paths: ['alerts', 'remote-access', 'activity', 'settings'] },
 ];
 

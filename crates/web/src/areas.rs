@@ -8,6 +8,7 @@ mod lights;
 mod logs;
 mod metrics;
 mod remote_access;
+mod runners;
 mod services;
 mod shares;
 mod storage;
@@ -28,6 +29,7 @@ pub fn routes() -> Router<AppState> {
         .nest("/cooling", cooling::routes())
         .nest("/graphics", graphics::routes())
         .nest("/lights", lights::routes())
+        .nest("/runners", runners::routes())
         .nest("/docker", docker::routes())
         .nest("/shares", shares::routes())
         .nest("/updates", updates::routes())

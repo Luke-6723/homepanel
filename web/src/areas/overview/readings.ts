@@ -1,6 +1,8 @@
 import { countOf, formatBytes } from '../../lib/format';
 import type { HistoryRange } from '../../lib/metrics';
 
+const BYTES_PER_MIB = 1024 ** 2;
+const MIB_PER_GIB = 1024;
 const BYTES_PER_GIB = 1024 ** 3;
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -29,6 +31,16 @@ export function formatRate(bytesPerSecond: number): string {
 /** Memory is sold in binary units, unlike disks. */
 export function formatMemory(bytes: number): string {
   return `${(bytes / BYTES_PER_GIB).toFixed(1)} GiB`;
+}
+
+/** For values that are often below one GiB. */
+export function formatSmallMemory(bytes: number): string {
+  const mebibytes = bytes / BYTES_PER_MIB;
+  if (mebibytes < MIB_PER_GIB) {
+    return `${mebibytes.toFixed(0)} MiB`;
+  }
+
+  return formatMemory(bytes);
 }
 
 export function formatUptime(seconds: number): string {

@@ -104,6 +104,16 @@ Each requirement has an ID. A phase is done when its requirements pass.
 - GPU-5: A graphics driver that hangs never holds up the processor's fan.
 - GPU-6: Without an NVIDIA card the navigation does not have the page.
 
+### GitHub Actions runners (RUN)
+
+- RUN-1: Shows for each self-hosted runner whether it is stopped, offline, idle or busy, its
+  job, and its memory and processor use, live.
+- RUN-2: Lists the jobs of the last 7 days with their time and result.
+- RUN-3: Says when a runner is stopped, has no connection to GitHub or reached its memory
+  limit.
+- RUN-4: Needs no GitHub token. Everything comes from the runners' services and logs.
+- RUN-5: Only reads. Without a runner the navigation does not have the page.
+
 ### Lights (LGT)
 
 - LGT-1: The user turns the mainboard's lights off and on, and chooses an effect, a color

@@ -7,6 +7,7 @@ export const session = {
   server_name: 'example',
   has_graphics_card: true,
   has_lights: true,
+  has_runners: true,
   version: '0.1.0',
   theme: 'dark',
 };
